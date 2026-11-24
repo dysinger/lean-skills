@@ -60,6 +60,8 @@ in that order and record the ruling here.
 | How do I make a parser/codec *fast*? | [§7 Work faster (carrier swap > FFI > compiler)](#7-work-faster-carrier-swap--ffi--compiler-and-lean-on-usize). Quote **ns/element against a measured pure-Lean floor**, never a `×` against `memcpy` — that is a category error for a per-element parser. |
 | `rw` fails with "motive is not type correct" on a `Fin`-indexed definition | you are rewriting at the wrong index — see [§2c](#2c-motive-is-not-type-correct--change-the-statement-not-the-tactic); prove a `…_cast` / pointwise lemma instead |
 | **A "this predicate is preserved by each constructor" proof gets stuck, and it feels like a tactic problem** | Append: "read the stuck goal as a statement about your predicate" — a *committing* function (`Option`, first-match) needs a predicate about the whole result collection, not "the two agree at the index". Try the hard constructor (`seq`/`bind`) first, and reuse the existing counterexample as the proof that the weaker predicate is insufficient. |
+| **A `Fin n` literal-equality goal won't close: `decide` says "could not reduce", `fin_cases` does not exist** | Append: "`fin_cases` does not exist" — `decide` only works when the *outermost* type is `Decidable`-decidable (a function type is not); otherwise `Fin.cases` per index, or `decide` on the *values*. |
+| **`linter.defProp`: "Definition `x` is a proposition; use `theorem` instead of `def`"** | Append: "a `Prop`-valued structure must be introduced with `theorem`" — bites on certificate structures (`Normalizer`, `…Law` bundles). The `theorem` is not weaker and callers use it identically. |
 | A theorem needs two inductions that each depend on the other at a smaller measure | Append: "state them as one conjunction and induct once" |
 | `decreasing_by` won't close / `rename_i` gives "too many variable names" | Append: "mirror the working sibling" — copy the file's existing mutual pair, thread the `if` guard as an explicit hypothesis |
 | Two `List.attach` lists should correspond and `rw` on `.attach` fails | Append: "read both positionally through `List.getElem?_attach`" |
@@ -140,16 +142,36 @@ by preference:
    the next bullet — these are *applied*, not rewrites);
 3. `cases h : P <;> simp_all` when both branches are cheap.
 
-**`if_pos`/`if_neg` are deprecated → `ite_eq_left`/`ite_eq_right`, and the
-replacements are *applied*.** Both halves are deprecated (not just `if_neg`), so
-a repo-wide habit emits warnings that a `-DwarningAsError` gate turns into build
-failures. The shapes are
-`ite_eq_left : c → (if c then t else e) = t` and
+**`if_pos`/`if_neg`/`if_false`/`if_true` are ALL deprecated → `ite_eq_left`/
+`ite_eq_right`/`ite_false`/`ite_true`, and the replacements are *applied*.** All
+four are deprecated in 4.35.0, so a repo-wide habit emits warnings that a
+`-DwarningAsError` gate turns into build failures. **`if_false` is the one people
+forget** — an earlier version of this note named only `if_pos`/`if_neg`, and a
+`rw [if_neg h]` → `simp only [h, if_false]` fix then failed on `if_false` instead.
+Enumerate the whole family, not the two you happened to hit.
+
+The shapes are `ite_eq_left : c → (if c then t else e) = t` and
 `ite_eq_right : ¬c → (if c then t else e) = e` — functions of a proof argument.
 Write `exact ite_eq_left h`, or
 `rw [show (if P then a else b) = a from ite_eq_left h]`. Bare
 `rw [ite_eq_left]` and `.mpr` **do not work**: there is no `Iff` to project, so
 `.mpr` fails with `Invalid field 'mpr'` on an expression of function type.
+
+**`rw [ite_eq_left h]`/`ite_eq_right h` fail when the goal's `if` carries a
+*different* `Decidable` instance than your hypothesis implies** — `Did not find an
+occurrence of the pattern`, or `Type mismatch` on an otherwise identical-looking
+`if`. The reliable route is `by_cases h : P` (which introduces the instance the
+goal actually uses) and then `exact ite_eq_right h` / `rw [ite_eq_left h]` *inside
+its branch*. Rewriting the `if` directly from an already-held hypothesis is the
+weaker plan; it works only when the instance happens to be syntactically shared.
+
+**`unfold` on a `def` whose body is an `if` leaves the goal stuck on a
+`Decidable`-instance mismatch.** `unfold upperByte` replaces `upperByte c` with the
+`ite`, and a subsequent `rw [if_neg h]` then fails to match. Prefer stating the
+equation as its own lemma proved *before* unfolding, then rewriting with the lemma
+(`upperByte_eq_self_of_not_lower`) — callers never see the `ite`. This is the same
+shape as the `match`-def trap in module §2c: `unfold` is not the way into a
+conditionally-defined body.
 
 **A `match`/`if` on a `Bool` in the goal is a dependent match** A `match`/`if` on a `Bool` *in the goal*, with `h : b = true` in context, is a
 *dependent* match — and the two obvious fixes both fail.
@@ -186,6 +208,39 @@ while the 8-binder sibling blew the limit at the `split` line itself.
 ladder entirely: `unfold f; decide`.** `decide` evaluates the closed term without
 walking the branch structure, so arity is irrelevant. Reach for `split` only when
 the branches need *different* arguments — and if the goal is closed, they don't.
+
+**A `Prop`-valued structure must be introduced with `theorem`, not `def`.** If a
+structure's only fields are `Prop`s, Lean's `linter.defProp` fires under
+`-DwarningAsError` with *"Definition `x` is a proposition; use `theorem` instead of
+`def`"* — and the fix is exactly that. This bites on the small **certificate**
+structures a codec/protocol library tends to define (`Normalizer`, `Idempotent`,
+`Assoc`, any `…Law` bundle whose fields are propositions): a `def nz : Normalizer S
+norm := ⟨proof⟩` links fine in an interactive session and fails a `warningAsError`
+build.
+
+```lean
+-- fails: "Definition `upperNormalizer` is a proposition; use `theorem` instead"
+def upperNormalizer : Normalizer (Bytes n) upperBytes where
+  idem := upperBytes_idem
+
+-- fine, and it is still a definitional value you can pass around
+theorem upperNormalizer : Normalizer (Bytes n) upperBytes where
+  idem := upperBytes_idem
+```
+
+The `theorem` is not weaker: a `Prop`-valued type has at most one inhabitant, so the
+"value" carries no data worth preserving definitionally, and `theorem` still
+elaborates the `where` block normally. Callers use it identically.
+
+**An estimate of "how many laws will this need" is unreliable in both directions.**
+Measured while replacing a 24-theorem subsystem with a small shared pre-pass: the
+plan estimated "~8 theorems in" and the reality was **18**, because the estimate
+counted the *laws one would want* and not (a) the intermediate arithmetic a proof
+actually requires, nor (b) that a `Prop`-valued structure costs an extra
+declaration of its own. The **net** delta came out near the estimate only because
+a separate over-count cancelled it — which is the failure mode to distrust: a
+right answer from two wrong parts. Record the decomposition (deleted / added /
+net), never the net alone.
 
 ### 2b. `Classical.choice` leak catalogue (one table)
 
@@ -909,6 +964,26 @@ Reverse-chronological (latest first), one **entry** per lesson — entries are
 paragraphs, not one-liners; keep each one focused on a single transferable fact.
 
 - 2026-11-24 — **When a distribution/induction proof gets stuck in a way that feels like a tactic problem, read the stuck goal as a statement about your *predicate*.** Proving that a predicate `P` is preserved by each constructor of a recursive datatype (`seq`, `alt`, `iso`, …) is the standard way to buy a property of a recursive function over that datatype. It got stuck on `seq`, and the stuck goal turned out to be a *true theorem*: `P` held of both sub-descriptions and failed of their `seq`. Measured concretely — `P d := f d a i = g d a i` (a function equals the "head" of another function's result list) was satisfied by `alt (pure 0) byte` and by `satisfy p`, yet `P (seq …)` was false on a two-byte input, because the committing function picked the first sub-result and that first sub-result was a dead end. **The transferable facts.** (a) **A "these two agree" predicate is usually not compositional: agreement at a point says nothing about the *other* elements of the result list, and `seq`/`bind`-shaped constructors are precisely where the *other* elements decide the outcome.** If a function *commits* (returns one result, `Option`, first-match), the correct predicate is a statement about the **whole result collection** — in this case "at most one result per index **and** the commitment returns it" — not merely "the two functions agree at the index". Guess cheaply: write the predicate, try the hard constructor *first*; if it does not close, before restructuring tactics, check by hand whether the predicate is actually **false** of a small counterexample you already have. (b) **The counterexample that motivates a hypothesis is also the witness that the weaker hypothesis is insufficient — reuse it.** The already-proved refutation ("completeness is false") was repurposed as a proof that the new predicate is *not implied* by the old one, so the strengthening is demonstrably real and not a restatement. Two corollaries follow: a leaf-only instantiation proves the predicate is **satisfiable**, and a distribution lemma that needs an *extra* side condition (here: the two branches cannot both be non-empty) is a real design fact worth stating explicitly rather than folding into the predicate. (c) **Do not delete the wrong predicate when you fix it** — keep it as the *weaker* form with a theorem relating the two (`stronger → weaker`) and the counterexample proving the converse fails; that is what stops a future session from "simplifying" back to the version that does not induct.
+
+- 2026-11-15 — **Without mathlib there is no `fin_cases`, and a `Fin n` literal-equality goal has a working but *non-obvious* shape: `Fin.cases` under a `funext`, or `decide` on a closed instance.** Proving `upperBytes (fun i : Fin 8 => [0x6D, …][i]) = fun i : Fin 8 => [0x4D, …][i]` — two *concrete* byte vectors that differ only in the case of two letters — looked trivially `decide`-able and manifestly was not: `decide` failed to reduce (the goal is an equality of **functions**, and there is no `Decidable` instance that evaluates a `Fin n →` by enumeration), `fin_cases` does not exist, and `rcases hi : i.val = 0 ∨ … with h|h <;> subst h` fails because those are `Nat` equalities and `subst` cannot rewrite the `Fin` index. Three things that *do* work, in order of preference:
+
+  1. **`decide` on the *values*, not the functions.** State what the decoder returns for each side and close with the roundtrip/`rfl` lemma that already exists. `decodeFullB64 … = some [77, 97, 110]` is a closed `Option`-value goal a proof can reach; `upperBytes f = upperBytes g` as a function equality is not.
+  2. **`refine Fin.cases h0 ?_ i` once per index**, each `hi : upperByte <concrete byte> = <concrete byte>` closed by `rfl`, ending in `Fin.elim0`. It is verbose but purely mechanical, and the `rfl` closes because the argument is a literal. **Count the steps exactly** — a `Fin 8` needs eight `Fin.cases`, and the final one leaves `Fin 0`; an off-by-one shows up as *"`i7` has type `Fin 1` but is expected to have type `Fin 0`"*, which is unambiguous once you have seen it.
+  3. **`funext i` + `Fin.cases` over a smaller domain** when the vectors can be re-expressed from a `List UInt8` with an explicit `h : l.length = n`.
+
+  **The general lesson is the one worth keeping: "it's a concrete literal, so `decide` will do it" is only true when the goal's *type* is `Decidable`-decidable.** A function type is not, however concrete its body; a `Nat`- or `Option`-valued equality is. Before reaching for `decide`, ask what the *outermost* type is, not what the leaves are.
+
+- 2026-11-15 — **A `Bool`-valued guard def must expose an equation lemma, or every caller unfolds into a `Decidable` mismatch.** `def upperByte (c : UInt8) : UInt8 := if 97 ≤ c.toNat ∧ c.toNat ≤ 122 then UInt8.ofNat (c.toNat - 32) else c` invites `unfold upperByte; rw [if_neg h]` — which fails, twice over: `if_neg` is deprecated, and after `unfold` the goal's `if` carries a `Decidable` instance that `h : ¬P` does not syntactically match, so even `ite_eq_right h` reports *"Did not find an occurrence of the pattern"*. The fix is to state the two branches as **named lemmas proved before any caller exists**:
+
+  ```lean
+  theorem upperByte_eq_self_of_not_lower (c : UInt8) (h : ¬ P c) : upperByte c = c := by
+    unfold upperByte; rw [ite_eq_right h]   -- works HERE: instance is shared
+
+  theorem upperByte_lower (c : UInt8) (h : P c) : (upperByte c).toNat = c.toNat - 32 := by
+    rw [upperByte_toNat, ite_eq_left h]      -- via a _toNat bridge lemma, not unfold
+  ```
+
+  Callers then rewrite with those and never see the `ite`. The same shape applies to every `if`-body `def` in a library (`digVal`, `bitVal`, `valToB64`, …) — this is the authored-code counterpart of §2a's `match`-def trap: **`unfold` is not the way into a conditionally-defined body; a pre-proved branch equation is.**
 
 - 2026-11-08 — **A check whose input is selected by *matching a vocabulary* needs a third quantity: the vocabulary's own denominator.** The two-quantity rule (report the denominator, and the removals decomposed by cause, both asserted) audits a check's *filters*. A phrase list that decides which items enter the check is a filter one level down, and nothing was auditing it. Measured: an arm recognised `` `[propext, Quot.sound]`-only `` but not the bare `` `[propext, Quot.sound]` ``, so a docstring stating the bare form **never became a claim site at all** — not checked, not skipped, not out of scope: to every count it did not exist, which is indistinguishable from a docstring that says nothing. The hole was 22 of 159 docstrings. **Three transferable facts.** (a) **The broader predicate must not be defined in terms of the list it audits**, or the check answers itself: write the denominator predicate from the *syntax* of the markup ("does this contain a backticked bracketed axiom-name list?") and reconcile the two counts (`recognised + blind + exempt = denominator`), asserting each term. Two counts that reconcile are the only evidence the vocabulary is **complete** rather than merely **un-narrowed** — a list can be audited against shrinkage and still be far too short. (b) **A vocabulary does not look like a filter**, which is why a careful author forgets it; when you write a matcher, ask explicitly "over what spellings, and who checks that list is right?" (c) **Watch for literals that wrap across a line break** — several real claims were invisible because the literal straddled a newline and no fixed-width phrase could match it. Join the text before scanning, and share *that* helper between the two predicates so "which text are we looking at" is one decision. Corollary: once the vocabulary widens, expect the newly-read sites to contain **real mis-claims** — ours held two false footprints written months earlier.
 
