@@ -14,6 +14,38 @@ in the official skill. It augments, never replaces, the official skill:
 
 **Read this file after** the official `lean4` skill.
 
+## This file is GENERIC — project data does not go here
+
+**Binding rule, not advice.** This skill is read by every Lean project on this
+machine. It holds the reusable half of what we have learned, and nothing that is
+only true of one repository.
+
+- **Provenance is allowed.** "Measured 2026-11-15" — naming *when* a fact was
+  measured — is a citation a reader can verify. So is pointing at a project's own
+  notes file.
+- **Subject is forbidden.** A particular project's declaration, type, module,
+  namespace or repository must never be the *subject* of an example, a code block
+  or an illustrative snippet. Write the **shape**, not the instance:
+  `structure S where apply : α → β`, `def f`, "its body opens with `let` … `if`".
+  If the instance is the point, the entry belongs in that project's own notes.
+
+**Mechanism.** `scripts/check-generic.py` in this repository fails on any denied
+project identifier. Run it before committing:
+
+```
+python3 scripts/check-generic.py -v      # exit 1 names every hit and its line
+```
+
+When you find a new leak, add its token to `DENY` in that script, so the same
+project cannot leak back in. A leak that the checker cannot see is the same
+class as any other unaudited check: it reads as clean.
+
+This rule exists because it was violated: on 2026-11-29, fourteen worked examples
+in this file were written in one project's declaration names, and a rename there
+would have made this generic skill silently false — while no build anywhere reads
+it. The examples were rewritten and the checker added. **Do not relearn this by
+repeating it.**
+
 ## Precedence (read this before the rest)
 
 The two files disagree about one thing, and it is not negotiable in either
@@ -61,7 +93,7 @@ in that order and record the ruling here.
 | `rw` fails with "motive is not type correct" on a `Fin`-indexed definition | you are rewriting at the wrong index — see [§2c](#2c-motive-is-not-type-correct--change-the-statement-not-the-tactic); prove a `…_cast` / pointwise lemma instead |
 | **A "this predicate is preserved by each constructor" proof gets stuck, and it feels like a tactic problem** | Append: "read the stuck goal as a statement about your predicate" — a *committing* function (`Option`, first-match) needs a predicate about the whole result collection, not "the two agree at the index". Try the hard constructor (`seq`/`bind`) first, and reuse the existing counterexample as the proof that the weaker predicate is insufficient. |
 | **A `Fin n` literal-equality goal won't close: `decide` says "could not reduce", `fin_cases` does not exist** | Append: "`fin_cases` does not exist" — `decide` only works when the *outermost* type is `Decidable`-decidable (a function type is not); otherwise `Fin.cases` per index, or `decide` on the *values*. |
-| **`linter.defProp`: "Definition `x` is a proposition; use `theorem` instead of `def`"** | Append: "a `Prop`-valued structure must be introduced with `theorem`" — bites on certificate structures (`Normalizer`, `…Law` bundles). The `theorem` is not weaker and callers use it identically. |
+| **`linter.defProp`: "Definition `x` is a proposition; use `theorem` instead of `def`"** | Append: "a `Prop`-valued structure must be introduced with `theorem`" — bites on certificate structures (an `Idempotent`, an `Assoc`, or any `…Law` bundle). The `theorem` is not weaker and callers use it identically. |
 | A theorem needs two inductions that each depend on the other at a smaller measure | Append: "state them as one conjunction and induct once" |
 | `decreasing_by` won't close / `rename_i` gives "too many variable names" | Append: "mirror the working sibling" — copy the file's existing mutual pair, thread the `if` guard as an explicit hypothesis |
 | Two `List.attach` lists should correspond and `rw` on `.attach` fails | Append: "read both positionally through `List.getElem?_attach`" |
@@ -85,23 +117,23 @@ cross-package global namespace) or F\* (`Data.Codec`), in Lean each Lake package
 owns a top-level namespace named after the package. There is **no shared
 `Data.`/`Control.` hierarchy** across packages.
 
-- A `lakefile.toml` `[[lean_lib]] name = "codec"` with `roots = ["Codec"]`
-  makes `Codec/` the module root: `Codec/Foo.lean` → module `Codec.Foo`,
-  and the package's declarations live under `namespace Codec`.
-- To get Haskell's `Data.Codec.Foo`, either name the *package* `Codec` and use
-  `Codec.Foo`, or (only if you genuinely want the redundant segment) put a
+- A `lakefile.toml` `[[lean_lib]] name = "acme"` with `roots = ["Acme"]`
+  makes `Acme/` the module root: `Acme/Foo.lean` → module `Acme.Foo`,
+  and the package's declarations live under `namespace Acme`.
+- To get Haskell's `Data.Acme.Foo`, either name the *package* `Acme` and use
+  `Acme.Foo`, or (only if you genuinely want the redundant segment) put a
   `Data/` directory at the root. Convention leans to **no redundant segment**:
   the package boundary already plays the role Haskell assigns to `Data.`/`Control.`.
 
-**`roots` is a module-name prefix, not a directory glob.** `roots = ["Codec"]`
-includes module `Codec` (a top-level `Codec.lean`) *and* `Codec.*`
-(`Codec/Foo.lean`). The default root for `name = "codec"` is the literal
-lowercase `codec` — it will look for `codec.lean`. Explicit `roots = ["Codec"]`
+**`roots` is a module-name prefix, not a directory glob.** `roots = ["Acme"]`
+includes module `Acme` (a top-level `Acme.lean`) *and* `Acme.*`
+(`Acme/Foo.lean`). The default root for `name = "acme"` is the literal
+lowercase `acme` — it will look for `acme.lean`. Explicit `roots = ["Acme"]`
 is what makes the *capitalized* directory the root.
 
-**Avoid the type-vs-module self-collision.** A module `Codec.Codec` containing
-`namespace Codec` declaring `structure/inductive Codec` yields identifiers like
-`Codec.Codec.Codec.iso`. Prefer the description type and the module to have
+**Avoid the type-vs-module self-collision.** A module `Acme.Acme` containing
+`namespace Acme` declaring `structure/inductive Acme` yields identifiers like
+`Acme.Acme.Acme.iso`. Prefer the description type and the module to have
 distinct names, or drop the redundant namespace.
 
 **Naming (mathlib conventions).** Files and types UpperCamelCase; theorems and
@@ -215,8 +247,8 @@ the branches need *different* arguments — and if the goal is closed, they don'
 structure's only fields are `Prop`s, Lean's `linter.defProp` fires under
 `-DwarningAsError` with *"Definition `x` is a proposition; use `theorem` instead of
 `def`"* — and the fix is exactly that. This bites on the small **certificate**
-structures a library tends to define (`Normalizer`, `Idempotent`, `Assoc`, any `…Law`
-bundle whose fields are propositions): a `def nz : LawBundle S := ⟨proof⟩` links fine
+structures a library tends to define (`Idempotent`, `Assoc`, any `…Law` bundle
+whose fields are propositions): a `def nz : LawBundle S := ⟨proof⟩` links fine
 in an interactive session and fails a `warningAsError` build.
 
 ```lean
@@ -263,7 +295,7 @@ add a row (not a new scattered entry) when you find a new shape.
 | **`omega` on a `Nat`-subtraction trichotomy**, or **`omega` asked to derive a modulo *existential*** | `omega` picks a branch classically | Case-split on `Nat.le_total` first, and state the *equational* form: `n = 4 * k → n % 4 = 0` **is** in `omega`'s fragment and closes clean; `∃ k, n = 4 * k` from `n % 4 = 0` is not, and `omega` cannot *use* a modulo hypothesis. |
 | **`simpa`/`simp` discharging a *dependent index-validity* goal** on a `Fin`/`Array`/`List` bound (2026-11-06) | a transport like `(List.ofFn s)[i.val]'(by simpa using hi) = s _` reports `[propext, Classical.choice, Quot.sound]`; the *same proof* with the bound written out is `[propext, Quot.sound]`. The `Array`/`List` sizing simp set reaches classical logic — the sibling of the `List.length_ofFn` row above, and it recurs at exactly the same place (a transport lemma) | **Never let `simp` discharge an index-validity goal.** Write the `Nat.lt_*` proof: `Nat.lt_of_lt_of_eq i.isLt (size_lemma s)`. Version note: `Array.getElem_mk` and `Array.getElem_eq_getElem_toList` **do not exist** in 4.35.0 — the `Array`→`List` read bridge is `Array.getElem_toList`, applied with `←`; then `List.getElem_ofFn`. |
 | **`Array.extract`'s readback** (`Array.toList_extract`, `Array.getElem_extract`) | both report `[propext, Classical.choice, Quot.sound]` on 4.34 **and still on 4.35.0** (re-checked 2026-11-05), so *every* route that reads an `Array.extract` back as a list inherits it | There is no clean route: design around it. `Array.ext'` is innocent — check the individual lemma, not just the tactic. Honest fallback when the fast transport is worth having is a recorded decision plus a measurement, never a weakened statement and never a `sorry`. |
-| **`decide` on a `Perm` (or any dependent list relation) in a `[propext, Quot.sound]`-gated law** (2026-11-24, `basen-consumer-surface` §3.5) | `theorem t : (xs ++ ys).Perm ["a","b"] := by decide` **closes**, and reports `[propext, Classical.choice, Quot.sound]`. `Perm` is a dependent inductive over a list whose element equality is needed on the way down, so the `Decidable` instance search ends at `Classical.propDecidable`. Nothing in the goal *looks* classical. | Replace the relation with an **equality against the literal** of the same strength: `xs ++ ys = ["a","b"]`. It is decidable by `decide`, `[propext, Quot.sound]`-only, and it usually pins *more* (the order too). Where the intent really is "some permutation", state it as `xs.length = n ∧ ∀ x ∈ xs, …` rather than as `Perm`. **Generalisation, and the cheap test:** any *inductive relation over a list* (`Perm`, `Sublist`, `Nodup`-adjacent) is a suspect; if a `decide`-closed relation goal is dirty, rewrite it as an equality or a `Bool`-valued predicate (`xs.all (fun x => ys.contains x)`), which `decide` reduces structurally. |
+| **`decide` on a `Perm` (or any dependent list relation) in a `[propext, Quot.sound]`-gated law** (2026-11-24) | `theorem t : (xs ++ ys).Perm ["a","b"] := by decide` **closes**, and reports `[propext, Classical.choice, Quot.sound]`. `Perm` is a dependent inductive over a list whose element equality is needed on the way down, so the `Decidable` instance search ends at `Classical.propDecidable`. Nothing in the goal *looks* classical. | Replace the relation with an **equality against the literal** of the same strength: `xs ++ ys = ["a","b"]`. It is decidable by `decide`, `[propext, Quot.sound]`-only, and it usually pins *more* (the order too). Where the intent really is "some permutation", state it as `xs.length = n ∧ ∀ x ∈ xs, …` rather than as `Perm`. **Generalisation, and the cheap test:** any *inductive relation over a list* (`Perm`, `Sublist`, `Nodup`-adjacent) is a suspect; if a `decide`-closed relation goal is dirty, rewrite it as an equality or a `Bool`-valued predicate (`xs.all (fun x => ys.contains x)`), which `decide` reduces structurally. |
 
 **Three rules that keep this table honest.**
 
@@ -311,7 +343,7 @@ goal like `(do let __discr ← .ok (a, r); …) = …` gets stuck. Nested `match
 is definitionally transparent and closes by `rfl`.
 
 **Name the substrate and the transport differently.** Give the proof substrate a
-*reducible alias* (`abbrev Bytes : Type := List UInt8`), so every `List` lemma
+*reducible alias* (`abbrev Sig : Type := List UInt8`), so every `List` lemma
 applies for free (a *newtype* would block the `simp` reduction the proofs live
 on). Give the packed executable surface a *distinct* newtype (`structure Buffer
 where byteArray : ByteArray`) — "proof model" and "run model" are different types
@@ -323,7 +355,7 @@ than `ByteArray.toList` (see changelog).
 prove it equal (the F* two-tier split).** A `decodeBuffer` defined as `(decode d
 b.toBytes).map …` still materializes the whole `List` and runs the list interpreter, so it
 keeps the `List` cons-cell cost. The F*/miTLS/EverCrypt move is to (a) keep the pure spec
-over `List`/`Bytes`, (b) define the *run model* natively over an `Array` + a `Nat` index —
+over `List`/`Sig`, (b) define the *run model* natively over an `Array` + a `Nat` index —
 `decodeArray d a i : List (α × Nat)` reading `a[i]`, remainder an index, never cons-peeling a
 byte list — and (c) prove **one** refinement lemma `decodeArray_eq : decodeArray d a i
 ≡ decode d (a.data.drop i)` by induction on `d` + `Array`↔`List` lemmas. Every spec-level law
@@ -367,7 +399,7 @@ written `(fun s ih => match s with | [] => … | b :: rest => … ih rest …)` 
 *not* reduced — the `ih`'s relation type mentions the match-scrutinee (`head✝ :: tail✝`), not
 the outer `s`, so subsequent `simp`/`change`/`rfl` stall. Fixes that work: (a) avoid the outer
 match entirely — write the `[]` base case as the *empty-list* branch of the recursion's own
-list argument (as `decodeRepeat` does with ``([], s) :: …``); or (b) if the match is
+list argument (as a `fold`-style repetition does with an empty-list seed); or (b) if the match is
 authentic, pass the *scrutinee term* (`b :: rest`) — not the outer binder `s` — to the helper
 so the `ih` type and helper's `s` parameter are syntactically the same term. Test the base
 leaf (`some [] ≠ none`) with `unfold …; rw [WellFounded.fix_eq]; change some [] ≠ none; simp`
@@ -386,8 +418,8 @@ mechanical.
 **`@`-notation makes instance-implicit constructor args explicit in patterns.**
 Matching a constructor that stores an instance (e.g. `pure {α} [DecidableEq α]`)
 with a bare `| .pure _ => …` can stall on "typeclass instance problem is stuck
-(DecidableEq ?m)". Write `| @Codec.pure _ _ _ => …` to match the instance
-positionally. Conversely, the stored instance is *recovered* in a `match` branch,
+(DecidableEq ?m)". Write the `@`-prefixed form (`| @List.cons _ _ _ => …`) to match the
+instance positionally. Conversely, the stored instance is *recovered* in a `match` branch,
 so a decoder/encoder needs no `[DecidableEq α]` in its own signature — the
 constructor supplies it.
 
@@ -433,7 +465,7 @@ not typecheck"; `subst hs` reports "Dependent elimination failed" when the equat
 the wrong orientation; `generalize hk : size = k at *` does not capture the occurrence
 inside the argument at all. The fix is the same one this section states: **change the
 statement, not the tactic.** Prove a helper whose arguments are *abstract*
-(`(k : Nat) (hk : k = n) (a : Bytes k) (ha : a = cast (congrArg Bytes hk.symm) s) :
+(`(k : Nat) (hk : k = n) (a : Sig k) (ha : a = cast (congrArg Sig hk.symm) s) :
 f h k a = f h n s := by subst hk; subst ha; rfl`), then feed it the concrete terms. Two
 `subst`s in the orientation the hypotheses were stated in do what no `rw` can.
 
@@ -485,8 +517,8 @@ theorem s_apply (a : α) : s.apply a = f a := rfl
 ```
 
 **No edit to `f` can break `s_apply`** — the projection moves with the field — so the
-theorem constrains nothing. (Measured in `lean-codec`, 2026-11-15, where seven such
-theorems were written for one coverage arm; the shape above is the general form.) They were written
+theorem constrains nothing. (Measured 2026-11-15, when seven such theorems were written
+to satisfy one coverage arm; the shape above is the general form.) They were written
 because the arm refused an allowlist drop, which is fitting the measurement rather than
 proving something.
 
@@ -518,7 +550,7 @@ and the fix is always structural.
    `simp only [List.attach_cons, List.cons.injEq, Subtype.mk.injEq]` reduces both
    sides, and the pair is then proved by transitivity.)
 2. **Rewriting an index that a dependent type packs.** `rw [hk]` inside
-   `f ⟨n, s⟩` cannot abstract because `s : Bytes n` mentions `n`. Fix: state the
+   `f ⟨n, s⟩` cannot abstract because `s : Carrier n` mentions `n`. Fix: state the
    lemma with the index **abstract and the equality as a hypothesis**
    (`∀ k t, k = 0 → f k t = …`), so the caller supplies the arithmetic and no
    in-place rewrite is needed.
@@ -551,10 +583,11 @@ stuck proof were spent building on a diagnosis that one `example` refuted.
 conclusion without touching a hypothesis whose type depends on the term, and is
 often the difference between a five-line proof and an unfinishable one.
 
-**For an indexed carrier, state equalities *pointwise*.** A carrier-level lemma
-(`t.bytes = drop …`) forces a cast at the index and that cast is opaque to `rw`;
-stating the same fact as `t.bytes i = s ⟨i.val + …, _⟩` for `i : Fin t.remaining`
-has **no cast anywhere**, so every downstream `rw` fires.
+**For an indexed carrier, state equalities *pointwise*.** A structural equation on the
+carrier itself (equating one whole `Fin n → α` value to another at a rewritten index)
+forces a cast at the index, and that cast is opaque to `rw`; stating the same fact as a
+pointwise equality `s i = t ⟨i.val + …, _⟩` for `i : Fin k` has **no cast anywhere**, so
+every downstream `rw` fires.
 
 **Do not develop proofs outside the repo.** A working directory is not a version
 control system, a build gate, or a handoff: a `/tmp` scratch file is invisible to
@@ -565,9 +598,9 @@ what is left. Use a scratch file only when the library genuinely does not build
 and you must iterate against a *built* dependency; delete it the moment the real
 build is green.
 
-**`#print axioms ModuleName` is shadowed by a type of the same name.** If `namespace Codec`
-declares a type `Codec`, then `#print axioms Codec` resolves the *type*, reporting
-"does not depend on any axioms" (trivially true), and `#print axioms Codec.Foo` fails with
+**`#print axioms ModuleName` is shadowed by a type of the same name.** If `namespace Acme`
+declares a type `Acme`, then `#print axioms Acme` resolves the *type*, reporting
+"does not depend on any axioms" (trivially true), and `#print axioms Acme.Foo` fails with
 "Unknown constant". Print axioms on **top-level declarations** (`MyType.law`, `foo_roundtrip`)
 and pass a bare `import` (not the module path) to `lake env lean`. The trailing
 `unknown declaration 'main'` from `lean --run` is the interpreter, not a proof failure.
@@ -577,27 +610,27 @@ and pass a bare `import` (not the module path) to `lake env lean`. The trailing
 ## 3. `partial`, coinduction, nonempty
 
 **`partial def` requires a `Nonempty` witness for the return type.** A recursive
-description/configuration value (e.g. `many : Codec α → Codec (List α)`, an
-infinite AST) must be `partial`. Lake/Lean will fail with "could not prove that
-the type … is nonempty" unless you give an `instance {α} : Inhabited (Codec α)`
-(or `deriving Nonempty`) — every such inductive has a base constructor to point at.
+description/configuration value (an infinite grammar/AST over a type parameter)
+must be `partial`. Lake/Lean will fail with "could not prove that the type … is
+nonempty" unless you give an `instance : Inhabited (Node α)` (or `deriving
+Nonempty`) — every such inductive has a base constructor to point at.
 
-**Coinductive `Iso`-level combinators are usually a *termination* problem, not a
-"coinduction" one.** The inverse law (`Iso.law`) is a `∀ a b, …` `Prop`; proving it
-for an iterated/folding combinator needs the *iteration to terminate*, which is
+**Coinductive iso-level combinators are usually a *termination* problem, not a
+"coinduction" one.** An inverse/law field is a `∀ a b, …` `Prop`; proving it for an
+iterated/folding combinator needs the *iteration to terminate*, which is
 **well-founded recursion**, not coinduction. Make the well-foundedness witness an
 explicit `measure : α → Nat` argument plus a `Prop`-valued condition that each step
-decreases it (e.g. `∀ a a' b, i.unapply a = some (a', b) → measure a' < measure a`),
+decreases it (e.g. `∀ a a' b, i.back a = some (a', b) → measure a' < measure a`),
 and define the two directions by `WellFounded.fix (InvImage.wf measure Nat.lt_wfRel.wf)`.
 The law then closes by `WellFounded.induction` on the measure. **This avoids
 `Classical.choice`**: `WellFounded.fix` is constructive, so such combinators depend only
 on `[propext, Quot.sound]`.
 
-**Some "obvious" invertible combinators have *no* field law.** A general `iterate
-(step : Iso α α) : Iso α α` (apply/unapply `step` until it fails) is **not** a true
-`Iso` for arbitrary `step`: the forward fixpoint (`apply a = none`) and backward
-fixpoint (`unapply a = none`) need not coincide, since `apply a = some b ↔ unapply b
-= some a` does not force `apply a = none ↔ unapply a = none`. Encoding the law would
+**Some "obvious" invertible combinators have *no* field law.** A general
+`iterate (step : Inv α α) : Inv α α` (run `step` forward/back until it fails) is **not**
+a true inverse pair for arbitrary `step`: the forward fixpoint (`fwd a = none`) and
+backward fixpoint (`bwd a = none`) need not coincide, since `fwd a = some b ↔ bwd b
+= some a` does not force `fwd a = none ↔ bwd a = none`. Encoding the law would
 need a per-element "isolated chain in both directions" precondition — the paper's
 own "modulo equivalence classes" glims. Prefer to **define the specific combinator
 (`foldl`) directly** and omit the general `iterate`, documenting why, rather than
@@ -608,9 +641,9 @@ syntax-description `|` whose denotation is a *union* (`Rel (p | q) = Rel p ∨ R
 agrees with a *list* decoder `decode (p | q) s = decode p s ++ decode q s` **by
 construction** — and that is what makes the bidirectional law unconditional. Attempting
 to make the decoder deterministic (single result, committed `|`) forces a prefix-disjointness
-gate that is **unprovable for repetition**: `many p = nil | cons $ p * many p` has a `nil`
-branch that always succeeds (consumes 0 bytes), and `nil` vs `cons` are never
-prefix-disjoint because `[]` is a proper prefix of *every* non-empty string. If you hit
+gate that is **unprovable for repetition**: a `many p = nil | cons (p * many p)` has a
+`nil` branch that always succeeds (consumes 0 units), and `nil` vs `cons` are never
+prefix-disjoint because the empty string is a proper prefix of *every* non-empty string. If you hit
 "the empty/non-empty choice can't be made prefix-disjoint", the fix is usually to **restore
 backtracking (list-returning `decode`)**, not to pile on more structural predicates
 (`NonNull`/`Disjoint`/`Unambiguous`). Keep the codec's *semantics* faithful (backtracking
@@ -635,14 +668,15 @@ equality. `rcases` a pair-equality hypothesis `((a,y),s₂) = ((x₁,x₂),r)` w
 parses `at` as the tactic keyword and fails with "unexpected token 'at'; expected '⟩'".
 Name such binders `ab`/`pair`/`w` instead.
 
-**Recursive syntax descriptions (`many`) are coinductive in the *parser*, inductive in the
-*denotation*.** A derived `many p = nil $ pure () | cons $ p * many p` has two readings:
-its denotational `Rel` is the **least** `nil`/`cons` fixpoint — a well-founded relation on the
-list, total for *every* `p`; its *execution* into a strict `List` is total **iff** `p` consumes
-≥1 byte per step (the productive guard), and is genuinely non-total (infinitely many `[]`
-results) when `p` can match empty. This is a constructive fact, not a bug: do **not** "fix" it
-with a fuel counter + `Productive` predicate (that fabricates wrong results — e.g. a
-`many (pure ())` on `[]` returns a non-empty list — and is a classical gate, not purity).
+**Recursive syntax descriptions are coinductive in the *parser*, inductive in the
+*denotation*.** A derived `many p = nil | cons (p * many p)` has two readings:
+its denotational relation is the **least** `nil`/`cons` fixpoint — a well-founded relation on the
+result list, total for *every* `p`; its *execution* into a strict `List` is total **iff** `p`
+consumes ≥1 element per step (the productive guard), and is genuinely non-total (infinitely
+many empty results) when `p` can match empty. This is a constructive fact, not a bug: do
+**not** "fix" it with a fuel counter + productivity predicate (that fabricates wrong results
+— e.g. `many (pure ())` on empty input returns a non-empty list — and is a classical gate,
+not purity).
 The correct constructive guard is **well-founded recursion on the consumed string**: each
 `cons` step recurses on a strictly shorter remaining `s`, so `s.length` *is* the termination
 measure, and the totality boundary ("terminates iff `p` is productive") is a **theorem**, not a
@@ -665,36 +699,38 @@ lazy carrier.
 such a branch is then already at the element type — call it, don't re-invoke the outer function.
 
 **Cannot `mutual` a `def` with an `inductive`.** Lean mutual blocks are all-definitions or
-all-inductives. If a `Rel` (structural `def`) and a companion `RelMany` (the least fixpoint over
-`List`) are mutually recursive, encode `RelMany` as a **parameterized higher-order helper**
-(`relManyList R xs s := match xs … R x s₁ …`) that takes the step relation `R` as an argument,
-then call it with `Rel p` — `Rel` stays a transparent structural `def` (so `Rel_*` lemmas stay
-`Iff.rfl`/`by simp [Rel]`), and the recursion is on the finite list, not the description.
+all-inductives. If a semantics relation written as a structural `def` and a companion
+least-fixpoint-over-`List` are mutually recursive, encode the list one as a **parameterized
+higher-order helper** (`repList R xs s := match xs … R x s₁ …`) that takes the step relation
+`R` as an argument, then call it with the description's own `Rel` — the `Rel` stays a
+transparent structural `def` (so its lemmas stay `Iff.rfl`/`by simp [Rel]`), and the
+recursion is on the finite list, not the description.
 
-**A `many` constructor carrying a *denotational* productivity witness is un-implementable —
-derive `many`, don't construct it.** Trying `many {α} (p : Codec α) (h : Productive p) :
-Codec (List α)` with `Productive p := ∀ x n s, Rel p x s → n ≠ 0` (or `ConsumesByte`, which
-mentions `decode`) creates the definition-order cycle `Codec → (witness) → Rel/decode → Codec`:
-the constructor field mentions `Rel`/`decode`, both of which structurally recurse on `Codec`.
+**A repetition constructor carrying a *denotational* productivity witness is
+un-implementable — derive it, do not construct it.** Trying
+`many {α} (p : Desc α) (h : Steps p) : Desc (List α)` with
+`Steps p := ∀ x n s, Rel p x s → n ≠ 0` (or any witness that mentions the
+semantics `rel`/`decode`) creates the definition-order cycle
+`Desc → (witness) → Rel/decode → Desc`: the constructor field mentions `Rel`/`decode`,
+both of which structurally recurse on `Desc`.
 Lean rejects the two escapes: mixing a `def` with an `inductive` in a `mutual` block is forbidden,
-and a `mutual inductive Codec (Type → Type 1) + Rel (… → Prop)` is rejected by the universe
+and a `mutual inductive Desc (Type → Type 1) + Rel (… → Prop)` is rejected by the universe
 check ("All inductive types declared in the same `mutual` block must belong to the same type
-universe"). A *syntactic* productivity `def` recursing on `Codec` has the identical
-`Codec → productive → Codec` cycle. **Resolution (paper §3.4 + F\* `satisfy_many0`):** `many`
-is a *derived* recursive combinator (`many p = nil $ pure () | cons $ p ∗ many p`), never an AST
-node; realize it as a **parameterized repetition relation plus its decode/encode pair**, and
-surface a concrete format as a **first-class run value** (a `structure` bundling the element
-codec and its step witness, with decode/encode/rel inherited from the proved repetition)
-rather than a bespoke per-format function. Do **not** re-fight this: a
-`many`-as-constructor is not a Lean expressibility gap to overcome, it is the wrong shape, which
-the paper and the F\* reference both avoid by deriving repetition.
+universe"). A *syntactic* productivity `def` recursing on `Desc` has the identical
+`Desc → steps → Desc` cycle. **Resolution:** the repetition is a *derived* recursive
+combinator, never an AST node; realize it as a **parameterized repetition relation plus its
+decode/encode pair**, and surface a concrete format as a **first-class run value** (a
+`structure` bundling the element description and its step witness, with
+decode/encode/rel inherited from the proved repetition) rather than a bespoke per-format
+function. Do **not** re-fight this: a repetition-as-constructor is not a Lean expressibility
+gap to overcome, it is the wrong shape.
 
 **`sizeOf` on a recursive inductive is opaque through its `SizeOf` instance.**
-`sizeOf p < sizeOf (many p)` does not close by `simp`/`omega` because `sizeOf` uses
-the `[instance_reducible]` `_sizeOf_inst`, and `Codec._sizeOf_1` (the auto-generated size
+`sizeOf a < sizeOf (Node.mk a)` does not close by `simp`/`omega` because `sizeOf` uses
+the `[instance_reducible]` `_sizeOf_inst`, and `MyType._sizeOf_1` (the auto-generated size
 function) is not itself a `simp` lemma. Unfold explicitly: `unfold sizeOf; simp only
-[_sizeOf_inst, Codec._sizeOf_1]; omega`, or define your own transparent structural measure
-(`csize (many p) = csize p + 1` by `rfl`) and use `termination_by csize d`. The *transparent*
+[_sizeOf_inst, MyType._sizeOf_1]; omega`, or define your own transparent structural measure
+(`csize (Node.mk a) = csize a + 1` by `rfl`) and use `termination_by csize d`. The *transparent*
 measure is usually less friction than fighting the built-in `sizeOf` for a type-changing node.
 
 ---
@@ -708,10 +744,10 @@ Reserved Lean tokens that **cannot** be rebound as notations, and what breaks:
 | `\|` | inductive-constructor separator and `rcases` `Or` separator — redefining it as infix destroys all subsequent parsing |
 | `*` | multiplication/binder; `infixr "*"` conflicts with `HMul` |
 | `$` | risky; free-ish but collides with `$`-consuming macros in scope |
-| `open` | reserved keyword — cannot be a binder name (`open close : Codec Unit` is a parse error); use `l r` / `op cl` |
+| `open` | reserved keyword — cannot be a binder name (`open close : Foo Unit` is a parse error); use `l r` / `op cl` |
 
 `{α : Type}` implicit binders in an inductive's *index* (e.g.
-`inductive Rel : {α : Type} → Codec α → … → Prop`) are fine, but `cases h` on the
+`inductive Rel : {α : Type} → Desc α → … → Prop`) are fine, but `cases h` on the
 resulting indexed inductive fails to eliminate ("Dependent elimination failed")
 when the index is a non-variable constructor application. Prefer **structural
 recursion defining `Rel` as a `def` over the description** (definitionally
@@ -840,7 +876,7 @@ package codec
 
 target externFastPathO (pkg) : FilePath := do
   let oFile := pkg.buildDir / "ExternFastPath.o"
-  let srcFile := pkg.dir / "Codec" / "ExternFastPath.c"
+  let srcFile := pkg.dir / "Acme" / "ExternFastPath.c"
   buildLeanO oFile (Job.pure srcFile)
 
 lean_exe bench where
@@ -1008,7 +1044,7 @@ paragraphs, not one-liners; keep each one focused on a single transferable fact.
 
 - 2026-11-29 — **A citation to an artefact that was never authored is found by `-S`, not by `--diff-filter=D`, and the record you write to fix it is what makes deleting the citation unnecessary.** Five reviewer ids named a change directory that does not exist. `git log --all --diff-filter=D -- '*<name>*'` (deleted paths) and `git log --all --name-only -- '*<name>*'` (any path ever) both returned **nothing**; `git log --all -S '<string>'` found the commits that first *wrote* the string, and their parent was the previous change's archive commit — i.e. the fixes had landed straight on the main branch with no change directory between two neighbours. **Three transferable facts.** (a) **Measure whether the thing ever existed before recovering it**: an empty `--name-only` with a non-empty `-S` means "never a file", which rules out "lost" and selects "the record was never written". (b) **Write the record; do not rewrite the citations** — one row per cited id (what it found, the commit that closed it, where the fix lives) keeps every existing citation valid, and a check that reconciles *cited ⊕ tabled* in both directions then makes the next fabricated id a build failure by name. (c) **A two-direction check needs a visible exemption channel**: rows cited only from a sibling repository this build cannot read, or recorded from a commit message alone, carry an explicit marker and are exempt from *one* direction only. An invisible exemption is the "blind" hole again — the check would pass by not looking.
 
-- 2026-11-28 — **An operator that lifts a normaliser inside a description is provable and can still be the wrong fix: test whether it widens the *value* set, not just the input one.** A reviewer proposed `mapInput (f : UInt8 → UInt8) (hf : ∀ c, f (f c) = f c) : Codec α → Codec α` mapping `satisfy p ↦ satisfy (p ∘ f)`, so that a case-folding map lets a hex-digit codec accept lowercase, and claimed it comes "with the roundtrip law". **I assumed the roundtrip broke — `decode` tests `p (f b)` while `encode` tests `p b` — and I was wrong: it holds.** The decoded *value* is the raw byte `b`, so `encode` re-tests `p b` on that same byte and the laws line up; the measurement said "holds" and that mattered, because the operator's defect is elsewhere: **it widens the accepted *value* set.** The lifted codec *produces* `b` as a value, and for an input the strict codec rejects (`isA 0x61 = false`) the lifted one **encodes** it — a value no strict-codec law relates to. Over a `seq` it also normalises *every* branch, including a branch where case is data. The correct answer is the same quotient-in-the-object trick applied **at the field's own type** (a fixed-width `Bytes k` field: `Iso α (Normal (Bytes k) norm)` used in place, so a mixed grammar normalises only the field that needs it). **Three transferable facts.** (a) **"Accept more inputs" and "produce more values" are different questions**, and a lifting combinator usually answers the second when you asked for the first; check what the decoder *yields*, not only what it accepts. (b) **A reviewer's "with the law" is a hypothesis about a law nobody has stated** — transcribe the operator, close the law by `decide` on one literal, and read the result before designing around it. (c) **When an obstacle is "this mechanism only applies at the whole input", check whether the *smaller* type has the same mechanism.** Here the quotient already worked at any carrier; what was missing was a *constructor* for a fixed-width field and a byte-wise normaliser in the core, not a new composition operator at the outer type. The wrong fix was an afternoon of design and a wrong law; the right one is three small pieces.
+- 2026-11-28 — **An operator that lifts a normaliser inside a description is provable and can still be the wrong fix: test whether it widens the *value* set, not just the input one.** A reviewer proposed a combinator `mapIn (f : X → X) (hf : ∀ c, f (f c) = f c) : Desc → Desc` that maps a leaf predicate `p ↦ p ∘ f`, so a case-folding map lets a digit decoder accept lowercase, and claimed it comes "with the roundtrip law". **I assumed the roundtrip broke — `decode` tests `p (f b)` while `encode` tests `p b` — and I was wrong: it holds.** The decoded *value* is the raw input `b`, so `encode` re-tests `p b` on that same value and the laws line up; the measurement said "holds" and that mattered, because the operator's defect is elsewhere: **it widens the accepted *value* set.** The lifted description *produces* `b` as a value, and for an input the strict one rejects the lifted one **encodes** it — a value no strict law relates to. Over a sequencing constructor it also normalises *every* branch, including a branch where case is data. The correct answer is the same quotient-in-the-object trick applied **at the field's own type** (a fixed-width carrier field: an `Inv α (Normal (Vec k) norm)` used in place, so a mixed grammar normalises only the field that needs it). **Three transferable facts.** (a) **"Accept more inputs" and "produce more values" are different questions**, and a lifting combinator usually answers the second when you asked for the first; check what the decoder *yields*, not only what it accepts. (b) **A reviewer's "with the law" is a hypothesis about a law nobody has stated** — transcribe the operator, close the law by `decide` on one literal, and read the result before designing around it. (c) **When an obstacle is "this mechanism only applies at the whole input", check whether the *smaller* type has the same mechanism.** Here the quotient already worked at any carrier; what was missing was a *constructor* for a fixed-width field and a symbol-wise normaliser in the core, not a new composition operator at the outer type. The wrong fix was an afternoon of design and a wrong law; the right one is three small pieces.
 
 - 2026-11-28 — **A `#eval` whose result type carries an index, and a `decide` on a *function* equality, fail in ways that look like compiler bugs and are not.** Two adjacent traps cost compile cycles chasing a kernel problem that did not exist. (a) Printing a value of a type **that carries an index and has no `Repr`** (a length-indexed wrapper, a `Sigma`) **aborts with a backtrace**, not a type error: the failure surfaces as `failed to compile definition, compiler IR check failed … unknown join point 'block_0'` — a *codegen* message for a *missing instance*. Project to the payload first (`.map (fun p => p.1)`) or add `deriving Repr`. (b) `decide` closes a `List`-valued equality but **cannot** close `f = g` when the operands are *functions*, however concrete: no `Decidable` instance enumerates a `Fin n → α`. Use `Fin.cases` under a `funext`, or restate the claim at the payload. **The rule joining them: ask what the outermost type of the goal or term is**, not what its leaves are — `Option`- and `List`-valued goals decide; function-valued ones never do, and `Sigma`/structure-valued *terms* do not even print.
 
@@ -1038,21 +1074,21 @@ conflation the plan's own section on naming existed to prevent. (b) **Before esc
     rw [f_toNat, ite_eq_left h]              -- via a _toNat bridge lemma, not unfold
   ```
 
-  Callers then rewrite with those and never see the `ite`. The same shape applies to every `if`-body `def` in a library (`digVal`, `bitVal`, `valToB64`, …) — this is the authored-code counterpart of §2a's `match`-def trap: **`unfold` is not the way into a conditionally-defined body; a pre-proved branch equation is.**
+  Callers then rewrite with those and never see the `ite`. The same shape applies to every conditionally-defined `def` in a library — this is the authored-code counterpart of §2a's `match`-def trap: **`unfold` is not the way into a conditionally-defined body; a pre-proved branch equation is.**
 
 - 2026-11-08 — **A check whose input is selected by *matching a vocabulary* needs a third quantity: the vocabulary's own denominator.** The two-quantity rule (report the denominator, and the removals decomposed by cause, both asserted) audits a check's *filters*. A phrase list that decides which items enter the check is a filter one level down, and nothing was auditing it. Measured: an arm recognised `` `[propext, Quot.sound]`-only `` but not the bare `` `[propext, Quot.sound]` ``, so a docstring stating the bare form **never became a claim site at all** — not checked, not skipped, not out of scope: to every count it did not exist, which is indistinguishable from a docstring that says nothing. The hole was 22 of 159 docstrings. **Three transferable facts.** (a) **The broader predicate must not be defined in terms of the list it audits**, or the check answers itself: write the denominator predicate from the *syntax* of the markup ("does this contain a backticked bracketed axiom-name list?") and reconcile the two counts (`recognised + blind + exempt = denominator`), asserting each term. Two counts that reconcile are the only evidence the vocabulary is **complete** rather than merely **un-narrowed** — a list can be audited against shrinkage and still be far too short. (b) **A vocabulary does not look like a filter**, which is why a careful author forgets it; when you write a matcher, ask explicitly "over what spellings, and who checks that list is right?" (c) **Watch for literals that wrap across a line break** — several real claims were invisible because the literal straddled a newline and no fixed-width phrase could match it. Join the text before scanning, and share *that* helper between the two predicates so "which text are we looking at" is one decision. Corollary: once the vocabulary widens, expect the newly-read sites to contain **real mis-claims** — ours held two false footprints written months earlier.
 
 - 2026-11-08 — **Assert a matching list's *effect*, not its ordering rule — the rule is often false of the correct list.** A phrase list's docstring said "ordered longest-match-first", and nothing asserted it. The obvious assertions both fail on a list that is *right*: strict length monotonicity rejects it, and "no entry is a substring of an earlier one" rejects it too, because the short form really is a substring of the longer `-only` form that precedes it — and that is the intended semantics (a segment containing `-only` should get the `-only` label; a segment without it never matches the longer phrase and falls through to the short one). **Two transferable facts.** (a) **The checkable property is behavioural: every entry must still be able to win.** For each entry, a synthetic input containing exactly it must produce its own result. That catches a reorder, a shadowing prefix, and a wrong mapping, without encoding an invariant the data does not satisfy. (b) **When an assertion fails on data you believe is correct, the assertion is the thing to question first** — the reflex to "fix" the data would have reordered a correct list to satisfy a false rule. Third instance in one repo of a check whose *rule* was wrong while its *intent* was right.
 
-- 2026-11-08 — **A claim scoped by a path is only as good as the path, and a fix is the most likely source of the next defect.** Two docstring claims were falsified by files their evidence command excluded: "`grep -rn Normalizer Codec/` finds none" — a bench file constructed one; and a census comment asserting an `opaque` in a sub-namespace was "therefore walked" — the gate module imported the library but not that file, so the constant was in no environment at all. Separately, a five-pass review of one change found defects in the previous pass's fixes **every time**, three of them introduced by the fix for the previous defect. **Three transferable facts.** (a) **A `grep -rn <dir>` in a comment is a scope claim, and the directory is part of the claim.** Scope from the *repo root*, or from the environment the check actually walks — never from the subtree you happen to be editing. (b) **Re-read the sentence you wrote about a fix in the same commit that lands it**, and mutation-test it in both directions; a fix is written in a hurry against a measurement that is not re-run, so it is the highest-risk prose in the change. (c) **A number a reader cannot re-derive from a command will be wrong within one change.** Generate it, assert it, or delete it in favour of a pointer — and note that a *quotation* of a check's own output is a number: one README reproduction went six-of-ten values stale in a single commit while the gate it quoted stayed green.
+- 2026-11-08 — **A claim scoped by a path is only as good as the path, and a fix is the most likely source of the next defect.** Two docstring claims were falsified by files their evidence command excluded: a "`grep -rn <aType> <dir>/` finds none" that a benchmark file outside that directory contradicted; and a census comment asserting a constant in a sub-namespace was "therefore walked", where the importing module pulled in the library but not the file that declared it, so the constant was in no environment at all. Separately, a five-pass review of one change found defects in the previous pass's fixes **every time**, three of them introduced by the fix for the previous defect. **Three transferable facts.** (a) **A `grep -rn <dir>` in a comment is a scope claim, and the directory is part of the claim.** Scope from the *repo root*, or from the environment the check actually walks — never from the subtree you happen to be editing. (b) **Re-read the sentence you wrote about a fix in the same commit that lands it**, and mutation-test it in both directions; a fix is written in a hurry against a measurement that is not re-run, so it is the highest-risk prose in the change. (c) **A number a reader cannot re-derive from a command will be wrong within one change.** Generate it, assert it, or delete it in favour of a pointer — and note that a *quotation* of a check's own output is a number: one README reproduction went six-of-ten values stale in a single commit while the gate it quoted stayed green.
 
-- 2026-11-07 — **A *mirror* list is the same defect as a list with no completeness arm — and it is worse, because two copies can agree with each other and both be wrong.** A repo's gate kept a name list of `Prop`-valued structure-field projections. A *generator script* kept its own copy of the same list, because the script cannot import the library it generates for. The real list gained a fourth name during one audit; the copy still had three. Consequence: the generator emitted that name into the gate's "these are pinned" array and **never emitted the `#guard_msgs` block that would actually pin it** — so the file claimed N pinned theorems and contained N−1, for a full round, with every gate green. The reason no check caught it is the interesting part: the header-count arm derived "how many are pinned" from `gatedNames.length` — *the copy's* own count — so the count agreed with itself while both disagreed with the tree. The only thing that disagreed was a **generated** table. **Three transferable facts.** (a) **Duplicated constants are unaudited constants.** Whenever a tool cannot import the thing it mirrors, the copy is a second source of truth with no check comparing the two; the fix is to make the copy carry per-entry reasons (so a reader sees *why* each is there) and to run the generator whenever the original changes — and to treat "the generator is a no-op" as a *claim to verify by running it*, not an assumption. This project had already paid three times for a name list that removes things before a check can see them; the fourth instance was a name list nobody had noticed was a list. (b) **A count derived from the same artifact it is meant to police is circular.** If a header asserts `gated == gatedNames.length`, then the only failure it can report is a mismatch between two copies of one number. Assert against an *independent* quantity (here: the environment, or the number of emitted blocks), or the assertion is decoration. (c) **Prefer generating the count over asserting a constant for it** — but keep at least one hand-asserted constant as the independent second opinion, because a generator bug is invisible to a generated table. That asymmetry is the whole design: generated tables catch rote drift, hand constants catch generator bugs.
+- 2026-11-07 — **A *mirror* list is the same defect as a list with no completeness arm — and it is worse, because two copies can agree with each other and both be wrong.** A repo's gate kept a name list of `Prop`-valued structure-field projections. A *generator script* kept its own copy of the same list, because the script cannot import the library it generates for. The real list gained a fourth name during one audit; the copy still had three. Consequence: the generator emitted that name into the gate's "these are pinned" list and **never emitted the `#guard_msgs` block that would actually pin it** — so the file claimed N pinned theorems and contained N−1, for a full round, with every gate green. The reason no check caught it is the interesting part: the header-count arm derived "how many are pinned" from the pinned-name array's `.length` — *the copy's* own count — so the count agreed with itself while both disagreed with the tree. The only thing that disagreed was a **generated** table. **Three transferable facts.** (a) **Duplicated constants are unaudited constants.** Whenever a tool cannot import the thing it mirrors, the copy is a second source of truth with no check comparing the two; the fix is to make the copy carry per-entry reasons (so a reader sees *why* each is there) and to run the generator whenever the original changes — and to treat "the generator is a no-op" as a *claim to verify by running it*, not an assumption. This project had already paid three times for a name list that removes things before a check can see them; the fourth instance was a name list nobody had noticed was a list. (b) **A count derived from the same artifact it is meant to police is circular.** If a header asserts `n == pinnedArray.length`, then the only failure it can report is a mismatch between two copies of one number. Assert against an *independent* quantity (here: the environment, or the number of emitted blocks), or the assertion is decoration. (c) **Prefer generating the count over asserting a constant for it** — but keep at least one hand-asserted constant as the independent second opinion, because a generator bug is invisible to a generated table. That asymmetry is the whole design: generated tables catch rote drift, hand constants catch generator bugs.
 
 - 2026-11-07 — **`nix fmt` is not the format gate: check whether the formatter in the dev shell can format the file type at all.** A repo runs `treefmt` in CI with `nixfmt` + `deadnix` + `statix` + `prettier`. Its dev shell put *no* `prettier` on `PATH`, so `nix fmt` there formatted `*.nix` and printed **"formatted 0 files (0 changed)"** for a tree with unformatted markdown — a green-looking command that had never touched the file type in question. Every "`nix fmt` clean" claim in that repo's history and in its archived ledgers covered only Nix. The real gate was the sandboxed check, which ran with its own prettier at a different default width, and it had been **red for days** on an archived file; nobody saw it because `nix flake check` reads the **git tree**, so any uncommitted work or a killed run (`cancelled`, which is not `passed`) hid it. **Four transferable facts.** (a) **Verify a formatter by what it changes, not by what it exits with.** `formatter <dir>` reporting "0 changed" is only evidence if the program list includes the file's type; run it with an explicit file list, or check `command -v prettier` in the same shell. (b) **In a flake, `nix fmt` and `checks.<system>.formatting` can be different *closures*.** Same config file, but the check's sandbox may resolve dependencies differently; when they disagree, the check is the authority because it is what CI runs. (c) **A per-tree cache makes an out-of-band fix look like a no-op.** After editing a file by other means, `--clear-cache` before believing the formatter. (d) **`cancelled` and `skipped` are not `passed`** — when reporting gate status, quote the symbol, and re-run to completion rather than letting a killed run stand. Corollary: when the formatter's diff lands in *archived* history, it is almost always a code-span reflow; read the diff, confirm it is whitespace-equivalent, and commit it as formatting-only rather than rewriting prose to match the formatter.
 
 - 2026-11-07 — **A check that is green is not evidence that it runs. Mutate every new check, in both directions, before believing it.** Adding a `run_cmd` that compares each declaration's *stated* axiom footprint (a docstring saying "axiom-free" / "`` `[propext]`-only``") against `collectAxioms`' actual answer, the build came back **green on a tree with 26 wrong claims in it**. The arm was **vacuously green**, for a reason no clean build could expose: a footprint is written *in backticks*, so a naive ``splitOn "`"`` scan read the **footprint literal** as a **declaration name**; the attribution rule ("this claim names some other declaration, so it is not about this one — skip it") then fired on every claim and every one was skipped. The same bug had a second life via namespace: docstrings name declarations *short* (`lengthDet_byte`), so `env.find? 'lengthDet_byte` is `none` and a bare-name lookup silently resolves nothing — the check was doubly inert. **Three transferable facts.** (a) **The acceptance test for a checking mechanism is a mutation, not a pass.** Introduce the exact defect the check exists to catch and require a failure that *names it*; then revert and require green. For a gate, lint, or CI step this is the only evidence that separates "the check is satisfied" from "the check cannot fire" — and the two are indistinguishable from the outside, which is why this class survives review. (b) **A checking mechanism is itself a claim, and this is the *third* instance in one repo of a mechanism whose purpose was catching false claims being itself false**: a suffix classifier silently un-gating an authored theorem, a "is-derived-definition" filter silently dropping an authorial combinator, and now this. If a mechanism's job is to detect something, treat the mechanism as *unproven* until you have seen it detect that thing. (c) **Test the false-positive control too.** An attribution rule that fires on a *survey* docstring — one that legitimately states several other declarations' footprints in a table — makes the check unusable in the other direction; a clean green run does not distinguish "correctly permissive" from "switched off". Corollary worth keeping: when writing any text-scanning check, **the tokens you match on may themselves appear inside the text you are scanning**. Strip the pattern literals before extracting the identifiers.
 
-- 2026-11-07 — **A docstring may legitimately state somebody *else's* footprint; attribution is where a "check the docs" mechanism is won or lost.** The natural reading — "the docstring attached to `f` makes claims about `f`" — is false the moment a file documents a family: a `def LengthDet`'s docstring carried a four-row implication table naming four different theorems and four different footprints, and a survey like that would be flagged against its own declaration. Splitting into *sentences* is too fine (a parenthetical claim lands in a different sentence from the name it describes) and using the whole *docstring* is too coarse (a survey then reads as claiming its own). What worked: **split into paragraphs; attribute the claim to its own declaration only when neither the segment nor its paragraph names another declaration that resolves in the environment.** Two facts that generalise beyond that check. (1) **When a check must attribute a natural-language claim to a symbol, the granularity rule *is* the specification** — write it down explicitly, because every alternative either over-fires (useless) or under-fires (vacuous) and neither shows up in a green run. (2) **Resolution must try the enclosing namespace.** Names in prose are short; `env.find?` on a bare string is almost always `none`, which converts a correct attribution rule into a silent no-op.
+- 2026-11-07 — **A docstring may legitimately state somebody *else's* footprint; attribution is where a "check the docs" mechanism is won or lost.** The natural reading — "the docstring attached to `f` makes claims about `f`" — is false the moment a file documents a family: a law-bundle `def`'s docstring carried a four-row implication table naming four different theorems and four different footprints, and a survey like that would be flagged against its own declaration. Splitting into *sentences* is too fine (a parenthetical claim lands in a different sentence from the name it describes) and using the whole *docstring* is too coarse (a survey then reads as claiming its own). What worked: **split into paragraphs; attribute the claim to its own declaration only when neither the segment nor its paragraph names another declaration that resolves in the environment.** Two facts that generalise beyond that check. (1) **When a check must attribute a natural-language claim to a symbol, the granularity rule *is* the specification** — write it down explicitly, because every alternative either over-fires (useless) or under-fires (vacuous) and neither shows up in a green run. (2) **Resolution must try the enclosing namespace.** Names in prose are short; `env.find?` on a bare string is almost always `none`, which converts a correct attribution rule into a silent no-op.
 
 - 2026-11-07 — **"Enumerate the population" has a sequel: the *filter* on the population is where authored code disappears next.** The entry below closed "something relevant is not of kind K" by adding a definition-coverage check. The following audit found the check's input was itself filtered by a **last-name string match** intended to drop compiler machinery, so a definition matching the pattern left the universe *before* the check computed anything — and a silently-dropped definition is indistinguishable, to the check, from one that was never written. Measured: it was hiding an authorial combinator that a docstring advertised as part of a complete list, with the build green. **Two transferable facts.** (a) **After any fix that makes a check enumerate a population, the next question is *what removes things from that population, and is that removal recorded*.** A `Bool`-returning "is this machinery?" predicate is a place where API vanishes without a trace; the fix is the same shape as the theorem side already used — every name the filter drops must appear in an allowlist *with a reason*, and the filter's own pattern list must be verified (an entry matching nothing, or matching authored code, is a build failure rather than an unexamined default). (b) **A gate can be self-contradictory and still green.** The same file gated three `Prop`-valued structure-field projections as laws and allowlisted three identically-shaped ones as "not a theorem proved about it", while its prose argued that gating them proves nothing. No check reads its own prose, so the contradiction is only visible by grepping the gate for one construct twice. Corollary: **an asymmetry is the cheapest audit signal you have** — if the same shape is classified two ways, one of them is wrong.
 
@@ -1105,33 +1141,13 @@ assume either way.
 weak) and **pinned to Lean 4.34** where a fact is version-dependent. Cite the
 version when an entry names one.
 
-**This file holds only the *generic* half.** The domain-specific entries — the ones
-that only make sense knowing a particular byte-codec/substrate library (`Bytes n`,
-`relRepeat`, `Suffix`, `Iso.law`, `@[extern]` seams, block/padding encodings) —
-live in that project's own repository, not here.
+**This file holds only the *generic* half** — see the binding rule at the top of the
+file, and `scripts/check-generic.py`, which enforces it. Domain-specific entries (a
+project's carriers, its relation and suffix types, its `Iso`- or law-bundle shapes, its
+`@[extern]` seams, its block/padding encodings) live in that project's own notes file,
+not here.
 
-**The rule, because it was violated 13 times and had to be repaired by hand
-(2026-11-29).** A project may be named as **provenance** for a measured fact
-("measured 2026-11-15, in the repository this was grown in") — that is a citation the
-reader can verify at its source. A project's declaration must **never** be the
-**subject** of a worked example: no `def isCanonical`/`trimFor`/`BaseN.…` bodies, no
-`theorem theRealName_apply := rfl` as the illustrative snippet, no phrase like "its
-body is `let t := strip b ds`". The definition, the theorem and the body all live in a
-tree this file cannot check, so a rename there turns the skill silently false — the
-same defect class the projects spend whole changesets on, in the one file no build
-reads it. **Write the shape, not the instance:**
-`structure S where apply : α → β` / `def f` / a description of the body's *form*
-("opens with `let` … `if`"). If the instance is the point, the entry belongs in that
-project's `openspec/lean-notes.md`. The project this file was grown
-in keeps its half in `openspec/lean-notes.md` in the `lean-codec` repository; if
-you are working there, **read that file too** — it is the raw measured record
-behind §2b's table and the source of most entries here. **The two files are not
-mirrored, and the split is measured rather than asserted.** Re-measured 2026-11-29
-after the 13-instance repair above: this file holds **100** entries, `lean-notes.md`
-**246**, with **6** appearing word-for-word in both (a whitespace-normalised 400-char
-body match — a lower bound; the 2026-11-02 count was 178/59/8, and the "57 in both"
-figure that circulated before that was never measured). Do not reason from an
-entry-count identity; if you need a specific lesson, grep both. **The authoritative summary of the axiom-hygiene
+**The authoritative summary of the axiom-hygiene
 family is §2b's table, not these entries** — add a row there when you learn a new
 leak shape.
 
@@ -1209,10 +1225,10 @@ the title rather than truncating the body.
 - 2026-11-01 — **After 3-4 failed rewrites, question the *statement.** * When a proof keeps failing on rewrite shapes after 3-4 attempts, stop and question the *statement*, not the tactics. A bridge lemma `fastRoot = spec` was pursued for dozens of tactic iterations ("did not find an occurrence", "motive is not type correct") before it was tested empirically — and turned out to be **false**: the fast path committed to the first candidate while the spec backtracked. The tell is that the failures are *all about index alignment and match-shape*, never about mathematics; that pattern means the two sides of the equation are not the same function. **Cheap falsification test for any "these two decoders/parsers/evaluators agree" lemma: build a tiny input where they differ structurally, `#eval` both, and compare.** Do it *before* the proof, not after; a `#eval` line costs seconds and can save a session. This is the same class as the earlier "refuted diagnosis" entries, but the lesson is sharper: a *statement* can be wrong in a way no amount of tactic work reveals.
 
 
-- 2026-10-31 — **For an indexed carrier, state equalities pointwise.** For a `Bytes`-like indexed carrier, state equalities *pointwise* (as reads at indices) to avoid a length cast that then blocks everything. The natural `Bytes`-level lemma (`t.bytes = drop …`) forces a cast at the index (`drop o s : Bytes (n - o)`, not `Bytes t.remaining`), and that cast is opaque to `rw`: every downstream rewrite fails with "motive is not type correct". Stating the *same* fact as `t.bytes i = s ⟨i.val + …, _⟩` for `i : Fin t.remaining` has **no cast anywhere**, and the downstream proof becomes `Fin.ext` + `omega`. This was the single decision that unblocked a month-long stuck proof; the cast form was a dead end attempted many times.
+- 2026-10-31 — **For an indexed carrier, state equalities pointwise.** For a `Sig`-like indexed carrier (`Sig : Nat → Type`, an `n`-vector), state equalities *pointwise* (as reads at indices) to avoid a length cast that then blocks everything. The natural carrier-level lemma (`x.vec = drop …`) forces a cast at the index (`drop o s : Sig (n - o)`, not `Sig j`), and that cast is opaque to `rw`: every downstream rewrite fails with "motive is not type correct". Stating the *same* fact pointwise (`x.vec i = s ⟨i.val + …, _⟩` for `i : Fin j`) has **no cast anywhere**, and the downstream proof becomes `Fin.ext` + `omega`. This was the single decision that unblocked a month-long stuck proof; the cast form was a dead end attempted many times.
 
 
-- 2026-10-31 — **`omega` can't use a hypothesis containing an unreduced projection.** `omega` will not use a hypothesis whose type contains a projection that hasn't reduced. `t.hle : t.remaining ≤ (drop m s).remaining` looks usable, but `omega` sees the `drop` and gives up. Fix: **restate it numerically first** — `have h : t.remaining ≤ n - m := t.hle` — then `omega` closes immediately. Same class as the modulo rule: `omega` wants a plain numeric hypothesis, not one wrapped in a definition.
+- 2026-10-31 — **`omega` can't use a hypothesis containing an unreduced projection.** `omega` will not use a hypothesis whose type contains a projection that hasn't reduced. A hypothesis shaped `h : x.len ≤ (drop m s).len` looks usable, but `omega` sees the `drop` and gives up. Fix: **restate it numerically first** — `have h' : x.len ≤ n - m := h` — then `omega` closes immediately. Same class as the modulo rule: `omega` wants a plain numeric hypothesis, not one wrapped in a definition.
 
 
 - 2026-10-31 — **`congr 2` can be the whole proof of a recursion equation.** `congr 2` can be the entire proof of a `WellFounded.fix` recursion equation, and is load-bearing when it is. To unfold a `WellFounded.fix`-defined recursive function at a `Nat.succ` index: `rw [f, WellFounded.fix_eq]` then `simp only [Nat.add_one]` then `congr 2`. The last step discharges the residual comparison of the fix's `ih` against the function itself — which *is* the fix point, definitionally — so the goal does not close without it. Do not delete it as "redundant"; a `congr` that seems to do nothing may be doing the only step that matters.
@@ -1245,14 +1261,14 @@ the title rather than truncating the body.
 
 - 2026-10-26 — **Bisecting a proof: extract the sub-argument, don't insert `sorry`.** When a proof refuses to compile and you want a clean slate, never `git stash`/`git reset`/`git checkout --` the file — move the broken *theorem* to a `sorry` instead, so the library still builds and you can iterate in a scratch file. Debugging a hard lemma, the library is unbuildable, so `lake env lean` on a scratch probe fails too ("olean does not exist") — which tempts a "revert and start over". Reverting broadly destroys verified sibling work (it did, mid-session). The cheap, safe move is to stub the one declaration (`:= by sorry`), let `lake build` go green, then iterate the real proof in `/tmp/probe.lean` against the built library — with `sorry` you also get the *goal state* printed, which is usually the fastest way out. Commit incrementally (one base / one law family per commit) so a revert is never tempting.
 
-- 2026-10-26 — **`simp [f] at h` needs `f`'s match depth to match `h`'s.** `simp [f] at h` where `f` matches on a list *nested one level deeper* than `h` shows will leave an unreduced `match` — `rcases` the list down to a concrete length first. `b32TailUnapply (v0 :: w :: r2) = some a` reduces only after `r2` is known to be `[]`/`[_]`/`[_,_]`, because the `def`'s match covers 1–4-element lists; `simp only [unapply, blockUnapply, Option.some.injEq] at h` then `subst h; rfl` per arm is the reliable pattern, and the *impossible* arms (5+ elements) reduce to `none = some a` and close by `simp [unapply] at h` alone. Also: a `simp` argument reported "unused" in one arm is usually needed in the *other* arms — don't delete it globally, delete per-arm, or you trade a warning for a compile error.
+- 2026-10-26 — **`simp [f] at h` needs `f`'s match depth to match `h`'s.** `simp [f] at h` where `f` matches on a list *nested one level deeper* than `h` shows will leave an unreduced `match` — `rcases` the list down to a concrete length first. a `def` whose `match` covers lists of 1–4 elements will not reduce on `x :: y :: rest` until `rest` is known to be `[]`/`[_]`/`[_,_]`; `simp only [<the def>, Option.some.injEq] at h` then `subst h; rfl` per arm is the reliable pattern, and the *impossible* arms (5+ elements) reduce to `none = some a` and close by `simp [unapply] at h` alone. Also: a `simp` argument reported "unused" in one arm is usually needed in the *other* arms — don't delete it globally, delete per-arm, or you trade a warning for a compile error.
 
 - 2026-10-26 — **`dsimp only []` is not always a no-op.** `dsimp only []` is NOT always a no-op; "remove the no-op" can break the proof.
   A cleanup ticket called `dsimp only []` a no-op, but deleting it made a later `rw` fail
   "did not find an occurrence of the pattern". `dsimp only` with an empty list still performs
-  beta/iota/zeta reduction — here it unfolded the `Option`/`Sigma` wrapper so the goal was
-  stated in the `(n - t.remaining) + t.remaining` / `concat s₀ t.bytes` form the next step
-  matched. Before "cleaning up" any `dsimp`/`simp only []`, delete it and recompile; if a
+  beta/iota/zeta reduction — here it unfolded a `Sigma`/`Option` wrapper so the goal was
+  stated in the arithmetic form the next step matched (a `a + b - b`-shaped index and a
+  concatenation spelling that only appears after zeta-reduction). Before "cleaning up" any `dsimp`/`simp only []`, delete it and recompile; if a
   later step stops matching, it was load-bearing — then replace it with an explicit
   `dsimp only` plus a comment saying why, rather than restoring an opaque `[]`.
 
@@ -1261,18 +1277,18 @@ the title rather than truncating the body.
 
 - 2026-10-25 — **`simp at h` cannot close a list-length contradiction.** `simp at h` on a hypothesis `h : (a :: t).length = k` (or any list-length contradiction) can pull in `Classical.choice` (it reaches `List.length_eq_zero`/`Nat`-`Decidable` instances in the full context) — same family as the `omega`/`decide` leaks. In a `Classical.choice`-gated law, replace `simp at h` with an explicit `simp only [List.length_cons] at h; omega` (or `simp only [List.length_nil] at h; omega` for the `[]` case), where `omega` stays constructive on the resulting `Nat` arithmetic. Diagnose exactly as usual: `#print axioms <your theorem>` is the only authoritative gate; each cited lemma being clean is necessary but not sufficient, because the leak lands in a generated `_proof_*`.
 
-- 2026-10-25 — **Proving two `Sigma`s equal across a length rewrite.** To prove `⟨n - k + k, concat x y⟩ = ⟨n, z⟩` (two `Sigma`s at *definitionally different but equal* lengths) you cannot `apply Sigma.ext` then `apply heq_of_eq` — `heq_of_eq` demands both sides in the *same* type, so it fails on `n - k + k` vs `n`. Three working shapes, in order of preference: (1) `have hlen : n - k + k = n := Nat.sub_add_cancel hle` and assemble `hsig : (⟨n-k+k, concat x y⟩ : Sigma fun m => Bytes m) = ⟨n, z⟩ := Sigma.ext hlen (by have h1 : HEq (concat x y) (cast (congrArg Bytes hlen.symm) z) := heq_of_eq hbytes; exact h1.trans (cast_heq (congrArg Bytes hlen.symm) z))`, where `hbytes : concat x y = cast (congrArg Bytes hlen.symm) z` is the pointwise byte equality — `cast_heq` supplies the `HEq` across the differing lengths; (2) better, `subst` the length away first (`st`/`t.bytes` at the same index) so no `Sigma.ext` on unequal lengths arises; (3) `cases hlen` **fails** with "dependent elimination" when `n` is also the `Bytes` index — do not reach for it. A residual `cast ⋯ t.bytes` in the goal after rewriting means the two `fst`s are not syntactically equal, and you are fighting the wrong shape.
+- 2026-10-25 — **Proving two `Sigma`s equal across a length rewrite.** To prove `⟨n - k + k, cat x y⟩ = ⟨n, z⟩` (two `Sigma`s at *definitionally different but equal* lengths) you cannot `apply Sigma.ext` then `apply heq_of_eq` — `heq_of_eq` demands both sides in the *same* type, so it fails on `n - k + k` vs `n`. Three working shapes, in order of preference: (1) `have hlen : n - k + k = n := Nat.sub_add_cancel hle` and assemble `hsig : (⟨n-k+k, cat x y⟩ : Sigma fun m => Sig m) = ⟨n, z⟩ := Sigma.ext hlen (by have h1 : HEq (cat x y) (cast (congrArg Sig hlen.symm) z) := heq_of_eq hbytes; exact h1.trans (cast_heq (congrArg Sig hlen.symm) z))`, where `hbytes : cat x y = cast (congrArg Sig hlen.symm) z` is the pointwise equality — `cast_heq` supplies the `HEq` across the differing lengths; (2) better, `subst` the length away first so no `Sigma.ext` on unequal lengths arises; (3) `cases hlen` **fails** with "dependent elimination" when `n` is also the carrier's index — do not reach for it. A residual `cast ⋯ x.vec` in the goal after rewriting means the two `fst`s are not syntactically equal, and you are fighting the wrong shape.
 
 - 2026-10-25 — **`omega`'s disjunction search leaks `Classical.choice`.** `omega`'s *disjunction* search (`k < n ⊢ k = 0 ∨ k = 1 ∨ … ∨ k = n-1`) leaks `Classical.choice` via `Nat.lt_or_gt_of_ne` (trichotomy); the clean fix is nested `cases k` + `omega` only** for the `False` contradiction.** The rejection/`hall`-style byte case commonly wants `k = 0 ∨ k = 1 ∨ … ∨ k = n-1` from `hk : k < n` for a free `k`. `omega` discharges it, but `#print axioms <.theorem>` reports `Classical.choice` because the generated proof turns `Nat.lt_or_gt_of_ne` / `Nat.lt_trichotomy` (both `Classical.choice`-dependent) — even though `#print axioms` on an *isolated* `theorem t (k) (hk : k < 4) : k = 0 ∨ … := by omega` is clean (context-dependent). The `#print axioms` gate is the *only* authoritative check; each named dependency being clean is necessary but **not** sufficient (the `_proof_*` subproofs like `YourThm._proof_1_4` are where the leak lands, visible via `#print axioms YourThm._proof_1_4`). Fix: `cases k with | zero => simp | succ k1 => cases k1 …` down to `n-1`, then the final `| succ k₍ₙ₋₁₎ => exfalso; omega` (a `False` goal, where `omega` stays constructive). Spell this once per width as a reusable `nat_lt_four` / `nat_lt_eight` in `Common` rather than inlining.
 
 
-- 2026-10-25 — **`List.ofFn` head extraction: `List.ofFn_succ` + `List.head!`.** The clean `List.ofFn` head extraction is `List.ofFn_succ` + `List.head!`, *not* `List.getElem_ofFn` on a `Fin` index. To prove `s ⟨0, ·⟩ = c0` from `htail : List.ofFn s = [c0, c1, c2, c3]`: `have hsucc : List.ofFn s = s ⟨0, by decide⟩ :: List.ofFn (fun i : Fin 3 => s i.succ) := List.ofFn_succ; have hcons := … (rw [← hsucc, htail])…; have hhead := congrArg (fun l : List UInt8 => l.head!) hcons; simp [List.head!] at hhead` — `rfl` then closes `s ⟨0,·⟩ = c0`. The `List.getElem_ofFn` route fails because `(List.ofFn s).length` is **not** definitionally `n` (`List.length_ofFn` is a theorem, not `rfl`), so `by decide` on `0 < (List.ofFn s).length` reports "Expected type must not contain free variables"; `List.ofFn_succ` exposes the head as a raw `cons` and `head!` projects it with no `Fin`-length proof. **Corollary (2026-11-05): `List.length_ofFn` cannot be `▸`-applied at a `Fin`-index type at all.** `List.length_ofFn : (List.ofFn f).length = n` has the *length* as its RHS, so using it to transport a proof `hi : i < (List.ofFn sb).length` into `i < 8` fails with "invalid `▸` notation, expected result type of cast is `i < 8`, however the equality `List.length_ofFn` of type `(List.ofFn ?m).length = ?m` does not contain the expected result type on either the left or the right-hand side" — the implicit `?m` is not yet `8`. State the fact at the index instead: prove a `∀ k (hk : k < 8), sb ⟨k, hk⟩ = s₀ ⟨k, hk⟩` helper and use it inside `List.ext_getElem`, which never needs the length cast. When `sb : Bytes 8` is literally `Fin 8 → UInt8`, `(List.ofFn sb).length = 8` is *definitional*, so `simp` closes that sub-goal with no lemma at all.
+- 2026-10-25 — **`List.ofFn` head extraction: `List.ofFn_succ` + `List.head!`.** The clean `List.ofFn` head extraction is `List.ofFn_succ` + `List.head!`, *not* `List.getElem_ofFn` on a `Fin` index. To prove `s ⟨0, ·⟩ = c0` from `htail : List.ofFn s = [c0, c1, c2, c3]`: `have hsucc : List.ofFn s = s ⟨0, by decide⟩ :: List.ofFn (fun i : Fin 3 => s i.succ) := List.ofFn_succ; have hcons := … (rw [← hsucc, htail])…; have hhead := congrArg (fun l : List UInt8 => l.head!) hcons; simp [List.head!] at hhead` — `rfl` then closes `s ⟨0,·⟩ = c0`. The `List.getElem_ofFn` route fails because `(List.ofFn s).length` is **not** definitionally `n` (`List.length_ofFn` is a theorem, not `rfl`), so `by decide` on `0 < (List.ofFn s).length` reports "Expected type must not contain free variables"; `List.ofFn_succ` exposes the head as a raw `cons` and `head!` projects it with no `Fin`-length proof. **Corollary (2026-11-05): `List.length_ofFn` cannot be `▸`-applied at a `Fin`-index type at all.** `List.length_ofFn : (List.ofFn f).length = n` has the *length* as its RHS, so using it to transport a proof `hi : i < (List.ofFn sb).length` into `i < 8` fails with "invalid `▸` notation, expected result type of cast is `i < 8`, however the equality `List.length_ofFn` of type `(List.ofFn ?m).length = ?m` does not contain the expected result type on either the left or the right-hand side" — the implicit `?m` is not yet `8`. State the fact at the index instead: prove a `∀ k (hk : k < 8), sb ⟨k, hk⟩ = s₀ ⟨k, hk⟩` helper and use it inside `List.ext_getElem`, which never needs the length cast. When `sb : Sig 8` is literally `Fin 8 → UInt8`, `(List.ofFn sb).length = 8` is *definitional*, so `simp` closes that sub-goal with no lemma at all.
 
 
 - 2026-10-24 — **`decide`/`omega` on a goal whose `Decidable` must be synthesised.** `decide`/`omega` on a goal whose `Decidable` must synthesize `∀ i : Fin n, P i` leaks `Classical.choice`; close the *free-`Fin`* byte case with `rcases i with ⟨k, hk⟩; rcases (k = 0 ∨ … ∨ k = n-1) with rfl | … <;> rfl`, never `decide`. When a rejection/roundtrip proof needs "byte `k` of this literal list is `b`" for `i : Fin n` with `i` a free variable, the naive `rw [hi]; decide` (with `hi : i = ⟨0⟩` via `Fin.eq_of_val_eq`) forces instance search for `Decidable (∀ i : Fin n, s₀ ⟨i…⟩.toNat = b)`, whose candidate list starts with `Classical.propDecidable` — the synthesized proof carries `Classical.choice` even though *every named lemma* you cited is `[propext, Quot.sound]`-clean (`#print axioms` on each will agree, while `#print axioms` on your theorem reports `Classical.choice`, and `Expr.getUsedConstants` shows no culprit — the leak is in an auto-generated `_proof_*`/`Decidable` instance, invisible to theme-pretty-printer). The clean spelling is `rcases i with ⟨k, hk⟩; have hk4 : k = 0 ∨ k = 1 ∨ … ∨ k = n-1 := by omega; rcases hk4 with rfl | rfl | … <;> rfl` — `rfl` reduces the `List.getElem` of the literal list at the now-concrete index with **no** `Decidable` search, and `#print axioms` is then `[propext, Quot.sound]`. (The proof of "`[65,65,65,65][i] = 65` for `i : Fin 4`" thus closes by `rfl`, not `decide` — and `simp [theByteList]` first `drop`s the literal prefix down to `[65,65,65,65][…]`.)
 
 
-- 2026-10-24 — **`omega` on a `Nat`-subtraction trichotomy (`n - t.remaining = 0 →.** `omega` on a `Nat`-subtraction trichotomy (`n - t.remaining = 0 → t.remaining = n`) leaks `Classical.choice`; use `Nat.sub_eq_zero_iff_le.mp` + `Nat.le_antisymm` instead. t.remaining = n`) leaks `Classical.choice`; use `Nat.sub_eq_zero_iff_le.mp` + `Nat.le_antisymm` instead. To pin `t.remaining = n` from `n - t.remaining = 0` given `t.remaining ≤ n`: `have hle : n ≤ t.remaining := Nat.sub_eq_zero_iff_le.mp hz; exact Nat.le_antisymm htle hle` (`Nat.sub_eq_zero_iff_le` is `[propext]`, `Nat.le_antisymm` is axiom-free). Similarly a `4 ≤ n - t.remaining` over a `hm : m ≤ n - t.remaining` + `hm₄ : m = 4` is `simpa [hm₄] using hm`, not `by omega`; and a `4 ≤ 2` contradiction is `Nat.le_trans h4 h2` → `False.elim ((by decide : ¬ (4:Nat) ≤ 2) h42)` or `cases h42`. The rule generalizes the skill's earlier "`Nat.mul_lt_mul_left` is `Classical.choice`-dependent" note to **sub-trichotomy**: `omega`/``decide`` on `Nat` `n-m` triggers `ofNat_sub_dichotomy`→`Classical.propDecidable` in the full dependent context even though an isolated `#print axioms` of the *same* `omega`/`decide` goal reports clean. The `#print axioms <your theorem>` is the only authoritative gate check; `#print axioms <each lemma>` being clean is necessary but **not** sufficient.
+- 2026-10-24 — **`omega` on a `Nat`-subtraction trichotomy (`n - j = 0 → j = n`) leaks `Classical.choice`.** Use `Nat.sub_eq_zero_iff_le.mp` + `Nat.le_antisymm` instead. To pin `j = n` from `n - j = 0` given `j ≤ n`: `have hle : n ≤ j := Nat.sub_eq_zero_iff_le.mp hz; exact Nat.le_antisymm htle hle` (`Nat.sub_eq_zero_iff_le` is `[propext]`, `Nat.le_antisymm` is axiom-free). Similarly a `4 ≤ n - t.remaining` over a `hm : m ≤ n - t.remaining` + `hm₄ : m = 4` is `simpa [hm₄] using hm`, not `by omega`; and a `4 ≤ 2` contradiction is `Nat.le_trans h4 h2` → `False.elim ((by decide : ¬ (4:Nat) ≤ 2) h42)` or `cases h42`. The rule generalizes the skill's earlier "`Nat.mul_lt_mul_left` is `Classical.choice`-dependent" note to **sub-trichotomy**: `omega`/``decide`` on `Nat` `n-m` triggers `ofNat_sub_dichotomy`→`Classical.propDecidable` in the full dependent context even though an isolated `#print axioms` of the *same* `omega`/`decide` goal reports clean. The `#print axioms <your theorem>` is the only authoritative gate check; `#print axioms <each lemma>` being clean is necessary but **not** sufficient.
 
 
 - 2026-10-24 — **Stdlib `Nat` `<`-cancellation lemmas are `Classical.choice`-dependent; the `≤`/`=` forms
@@ -1294,18 +1310,18 @@ the title rather than truncating the body.
   as a named `(hidx : …)` parameter — the caller then closes the proof-term mismatch by proof irrelevance.
 
 - 2026-10-24 — **`omega`'s Int-model emits *spurious* "counterexample may satisfy the constraints" on Nat
-  subtraction inside a large context** (e.g. `m₁ + m₂ - t'.remaining` with `t'.remaining = 4·|rest|` and
-  `m₂ < t'.remaining`; the model lets `a - b` go negative, so its `a - b ≤ -1` constraint violates the real
-  `t'.hle`). Fix: don't hand `omega` the whole context with Nat-sub terms — first `rw` the equality hypotheses
+  subtraction inside a large context** (e.g. `m₁ + m₂ - j` with `j = 4·|rest|` and
+  `m₂ < j`; the model lets `a - b` go negative, so its `a - b ≤ -1` constraint violates the real
+  hypothesis `h`). Fix: don't hand `omega` the whole context with Nat-sub terms — first `rw` the equality hypotheses
   *into the goal* (`rw [← hL, ← hm₁len]` is safe on a plain Nat inequality, since only the goal's occurrences are
   rewritten), which leaves a clean `4*a < 4*b` / `4*a + 4 ≤ 4*b` fact, then finish with a minimal `omega` or a
   constructive `Nat.mul_le_mul_left` step. (`rw [hL]` fails differently when `hL`'s LHS is itself a *type index* —
   see the dependent-index entry below.)
 
 - 2026-10-24 — **`rw [hm₂ : m₂ = 0]` fails with a dependent-motive error when `m₂` occurs in the *type* of a
-  projection the goal mentions** — `t'.remaining` for `t' : Suffix (m₁ + m₂)`, even when the goal
-  `(m₁ + m₂ - t'.remaining) + 4 ≤ m₁` is a plain Nat inequality. `rw` abstracts `m₂` everywhere in the goal,
-  including inside `t'`'s type, and refuses. Use `simpa [hm₂] using t'.hle` (simp rewrites at the `Nat` level
+  projection the goal mentions** — `x.len` for `x : Sig (m₁ + m₂)`, even when the goal
+  `(m₁ + m₂ - x.len) + 4 ≤ m₁` is a plain Nat inequality. `rw` abstracts `m₂` everywhere in the goal,
+  including inside `x`'s type, and refuses. Use `simpa [hm₂] using x.hle` (simp rewrites at the `Nat` level
   without abstracting the projection's type) or assemble the arithmetic explicitly (`Nat.sub_add_cancel t'.hle`,
   then `rw [h] at hsub`, then `Nat.add_left_cancel`) instead of `rw`-ing the equality.
 
