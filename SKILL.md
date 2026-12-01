@@ -1,6 +1,6 @@
 ---
 name: lean
-description: 'Supplements the official `lean4` skill with our own accumulated *generic* Lean 4 / Lake learnings — module & namespace layout, lakefile roots, the `Classical.choice` leak catalogue, `if`/`ite`/`Bool`-goal and "motive is not type correct" recipes, `partial`/coinductive definitions, notation collisions, reducibility (`split`/`unfold` vs structure projections, and `decide`''s reach), verification-gate design (mutation-testing a new check instead of trusting a green run, a check''s *denominator* and per-cause removal counts being asserted rather than logged, attributing a natural-language claim to a symbol, detecting "is this body a projection?" by the operand''s projection-ness rather than the head constant, a matcher''s *vocabulary* being an input filter that needs its own denominator, and asserting a list''s *effect* rather than its ordering rule, and a text-reading arm whose *missing* input must be a failure with an adjacency-matched vocabulary), and performance-measurement discipline (including the *padded range*: a range that excludes its own derivation''s endpoints). Use alongside `lean4`. Holds only deltas, never duplicates its content, and only the reusable half — each project keeps its domain-specific notes in its own repository.'
+description: 'Supplements the official `lean4` skill with our own accumulated *generic* Lean 4 / Lake learnings — module & namespace layout, lakefile roots, the `Classical.choice` leak catalogue, `if`/`ite`/`Bool`-goal and "motive is not type correct" recipes, `partial`/coinductive definitions, notation collisions, reducibility (`split`/`unfold` vs structure projections, and `decide`''s reach), verification-gate design (mutation-testing a new check instead of trusting a green run, a check''s *denominator* and per-cause removal counts being asserted rather than logged, attributing a natural-language claim to a symbol, detecting "is this body a projection?" by the operand''s projection-ness rather than the head constant (and why a body-shape classifier mis-reads a `List.brecOn`-rooted recursion, so such theorems are spelled `by induction`), distinguishing a tactic refusing a FALSE goal from a tactic being broken, a matcher''s *vocabulary* being an input filter that needs its own denominator, and asserting a list''s *effect* rather than its ordering rule, and a text-reading arm whose *missing* input must be a failure with an adjacency-matched vocabulary), and performance-measurement discipline (including the *padded range*: a range that excludes its own derivation''s endpoints). Use alongside `lean4`. Holds only deltas, never duplicates its content, and only the reusable half — each project keeps its domain-specific notes in its own repository.'
 license: CC-BY-4.0
 ---
 
@@ -468,6 +468,91 @@ statement, not the tactic.** Prove a helper whose arguments are *abstract*
 (`(k : Nat) (hk : k = n) (a : Sig k) (ha : a = cast (congrArg Sig hk.symm) s) :
 f h k a = f h n s := by subst hk; subst ha; rfl`), then feed it the concrete terms. Two
 `subst`s in the orientation the hypotheses were stated in do what no `rw` can.
+
+### 2b-ter. A tactic refusing a goal is not a tactic being broken — check the goal's truth value first
+
+**Measured 2026-11-29, and it cost a session.** The conclusion reached was "`omega` is broken
+for `<` on `Nat`", from goals like:
+
+```lean
+example (n : Nat) (h : (0:Nat) < n + 1) : False := by omega   -- omega refuses
+```
+
+`omega` is **correct**: `0 < n + 1` holds for every `n`, so that goal is **false** and has no
+proof. The same tactic closes the true sibling in one step:
+
+```lean
+example (n : Nat) : (0:Nat) < n + 1 := by omega                -- passes
+```
+
+**The rule.** When a tactic reports "could not prove", establish whether the goal *is* true
+before suspecting the tactic. A false goal produces exactly the same message as a goal
+outside the tactic's fragment, and the two have opposite fixes:
+
+| the goal is | the message means | fix |
+| --- | --- | --- |
+| **false** | the tactic worked | fix the statement — you inherited a false premise |
+| true, in the fragment | a real tactic bug or an unsimplified subterm | `generalize` (§2b-bis), or `simp only` to expose it |
+| true, outside the fragment | out of scope | nonlinear → §2b-bis; else a manual proof |
+
+The concrete trap that produces this: a hypothesis you were **handed by a plan or a spec**.
+`List.range (n + 1)` reads like `1 .. n` and is `0 .. n`; a bound stated as "false at the
+boundary, true for `1 ≤ n`" is then false everywhere. When a plan hands you a hypothesis,
+check that the hypothesis is not the thing that is wrong — the compiler will refuse the
+proof and look like the suspect.
+
+**And the sibling failure from the same session:** a theorem was reported as "proved and
+compiling" that had been lost in an edit and was never in the tree. `grep` for a declaration
+before claiming it exists; do not reason from a scratch file you remember having seen build.
+
+---
+
+### 2e. A gate that classifies by body *shape* will mis-read a structural recursion — spell it `by induction`
+
+**Verification-design, next to §2d.** An axiom gate that decides "is this declaration a
+structure-field projection?" by inspecting the **body** reads a structural recursion written
+to the equation compiler as though it were a projection.
+
+```lean
+-- the elaborated body is `fun ps h => List.brecOn ps …`
+theorem f {α : Type} : ∀ (ps : List (Codec α)), P ps → Q (choice ps)
+  | [], _ => …
+  | p :: ps, h => …        -- recurses on `ps`
+```
+
+`List.brecOn`'s own body does not peel to `Expr.proj`, but the classifier's *operand
+recursion* does not stop at the root, so the declaration gets classified as a
+projection — after which a completeness arm demands it be allowlisted, which **removes a real
+theorem from the gated universe with no `#print axioms` check**. The arm firing is the arm
+working; the classification is what is wrong.
+
+**Two fixes, and the first is better:**
+
+```lean
+-- preferred: a `by` block. The body roots at `List.rec` and classifies correctly.
+theorem f {α : Type} (ps : List (Codec α)) (h : ∀ p ∈ ps, P p) : Q (choice ps) := by
+  induction ps with
+  | nil => …
+  | cons p ps ih => …
+```
+
+1. **Write such theorems with `by induction`**, not as `∀ x, … | pat => …` pattern matching.
+   It is also the more readable spelling for anything with a hypothesis to thread.
+2. If the classifier must be fixed instead, exclude recursion machinery (`brecOn`, `recOn`,
+   `rec`, `casesOn`, `fix`, `below`) **at the root** of the body only — a value recursion
+   nested *inside* a projection handoff is still the projection it is.
+
+**Then measure whether your exclusion does anything.** After rewriting the theorem, the
+exclusion reclassified **0** declarations on that tree. A gate exclusion is a filter, and a
+filter needs a denominator (see the "three numbers" rule below): report *how many bodies it
+matches*, *how many real projections exist*, and *how many it hides*. An exclusion with no
+firing case is dead code — keep it, document it as dead, and **do not claim a mutation test
+that does not fire**. The same session's companion check: removing leaves from another
+projection predicate looked like cleanup and was refuted by the **validity** arm in one build,
+costing five declarations their classification. **Every two-sided gate predicate should be
+mutated with both arms listening before it is changed.**
+
+---
 
 ### 2b-bis. `omega` cannot do nonlinear — and the workaround is `generalize`, then `omega`
 
@@ -1037,6 +1122,10 @@ reach for the carrier swap in step 1.
 
 Reverse-chronological (latest first), one **entry** per lesson — entries are
 paragraphs, not one-liners; keep each one focused on a single transferable fact.
+
+- 2026-11-29 — **A tactic refusing a goal is not a tactic being broken: establish whether the goal is TRUE before suspecting the tactic — and a false premise you were *handed* is the usual cause.** A session concluded "`omega` is broken for `<` on `Nat`" and burned hours on it. The goals were `example (n : Nat) (h : (0:Nat) < n + 1) : False := by omega`, and `omega` was **right** to refuse: `0 < n + 1` holds for every `n`, so the goal is false. The true sibling `example (n : Nat) : (0:Nat) < n + 1 := by omega` closes in one step. **The message "could not prove the goal" is identical for a false goal, an unsimplified subterm, and a goal outside the fragment, and the three have opposite fixes** — so classify the goal before touching the tactic: false ⇒ fix the *statement*; true-but-opaque ⇒ `generalize`/`simp only` to expose it; genuinely out of fragment ⇒ a manual proof. What produces a false goal in practice is a hypothesis you did not derive: a plan, a spec or a task hands you "the fact is false at the boundary and true for `1 ≤ n`", and the boundary is wrong (`List.range (n + 1)` is `0 .. n`, not `1 .. n`), so the statement is false at *every* `n` and the proof you were asked for cannot exist. **Check that the hypothesis is not the thing that is wrong.** Companion failure from the same session, same root cause: a theorem was reported as "proved and compiling" that had been lost in an edit and was never in the tree — `grep` for a declaration before claiming it exists, and run `#print axioms` on the file you actually ran, never from memory of a scratch file.
+
+- 2026-11-29 — **A gate that classifies a declaration by its body *shape* mis-reads a structural recursion written to the equation compiler; the fix is to spell the theorem `by induction`.** A theorem stated as `∀ (ps : List _), P ps → Q (choice ps)` with the two cases written as pattern-matching arms (`| [], _ => … | p :: ps, h => …`) elaborates to `fun ps h => List.brecOn ps …`. An axiom gate that asks "is this body a structure-field projection?" by walking the head constant then recursing through the operand reached `List.brecOn` and classified the theorem as a projection — after which the gate's *completeness* arm demanded it be allowlisted, i.e. **removed from the gated universe with no `#print axioms` check**. The arm firing was correct; the classification was not. Rewriting the identical proof as `by induction ps with | nil => … | cons p ps ih => …` produced a body rooted at `List.rec` that classifies correctly, **with no gate change at all** — and it is the more readable spelling for anything threading a hypothesis. **Three transferable facts.** (a) **When an arm fires on a new declaration, decide whether the arm or the classification is wrong, and be able to say which** — here the arm was doing exactly its job. (b) **If you do change the classifier, exclude recursion machinery (`brecOn`/`recOn`/`rec`/`casesOn`/`fix`/`below`) at the ROOT of the body only**, so a value-level recursion nested *inside* a projection handoff is still seen as the projection it is. (c) **Then measure whether the exclusion does anything.** After the rewrite it reclassified **0** declarations — an exclusion with no firing case is dead code: keep it, document it as dead, and **do not claim a mutation test that does not fire**. The companion measurement from the same session is the reason to mutate with both arms listening: removing leaves from a *different* projection predicate looked like cleaning up a false positive and was refuted by the **validity** arm in one build, costing five declarations their classification.
 
 - 2026-11-29 — **A gate that parses a document to check the numbers in it has two failure modes a green run cannot show: a matcher that cannot find its input *passes*, and a matcher that says "nearest" finds the wrong one.** A header-check `run_cmd` grew a reader that pulls figures out of the module docstring (`**447** public theorems are covered`, `| gated | **365** |`) and compares each with the environment. The first version's `figBefore` took "the nearest `**N**` **before** the marker", splitting on the marker and scanning backwards for a bolded number. On the clean tree it agrees. Delete the figure and it still agrees with *something* — it walked back across a table boundary into a neighbouring row's `**0**` and reported "the prose says 0, the environment has 447". Both outcomes are build failures, but the second one tells the reader to edit a number that is not wrong, while the first says *the figure is gone*. **Three transferable facts.** (a) **Every extractor returns `Option`, and `none` is a failure at every call site** — a `String.splitOn` that matches nothing returns `[]`, and a loop over `[]` compares nothing and passes; that is the "check reports nothing" class one layer down, and it reads as green. (b) **Require adjacency, not proximity.** Match the figure that *follows its label exactly* (split on the bold delimiter, take the segment nearest the marker, require it all-digit) so that a deleted figure yields `none` rather than a distant match. A matcher defined as "the nearest thing of the right shape" cannot distinguish absence from a far-away occurrence, and no amount of running it on the clean tree will reveal the difference. (c) **The mutation is what tells them apart, and the *message* is part of the test** — delete the figure and read which error comes out; if it names a different number, the matcher is not adjacent.
 
