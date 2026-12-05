@@ -57,19 +57,34 @@ DENY = [
     "ConsumesByte", "Productive", "TotalFirst", "RelAligned", "LengthDet",
     "isBareProj", "gatedNames", "generatedAuxAllowlist", "headerNumbers",
     "propProjections", "derivedDefPatterns", "definitionSurfaceAllowlist",
+    # the numeral layer, added 2026-12-04 after a session's digit-count lemma
+    # landed: these are what a leak of that layer would be spelled with. The
+    # names are only *partly* project-specific (`ofNat`/`toNat` are common in
+    # numeric libraries), but an entry that uses them is about this layer, so
+    # the shape must be rewritten rather than the token allowed.
+    "natDigits", "natVal", "digitVal", "readNumeral", "readNumeralDigits",
+    "readNumeralNat", "isNumeralSpelling", "isReduced",
+    "ofNat_ne_nil", "natDigits_length_le",
+    # the case-folding / hex layer. These leaked on 2026-12-04 -- a session wrote
+    # `hexField` and `Codec.Iso` into a struct-`show` note, and the checker could
+    # not see either because neither token was listed. The lesson the file already
+    # records is that a leak the checker cannot see reads as clean; so the token a
+    # future entry is likely to reach for goes in DENY, not just the one that leaked.
+    "hexField", "hexFieldUnapply", "hexStrict", "hexdig", "hexByte",
+    "hexVal", "upperNormalizer", "fieldNormal", "mapInput", "ofPartial",
 ]
 
 # Names that are generic Lean/FP vocabulary even though a project also uses
 # them. Matched as whole words; listed here so the DENY regex can stay simple
 # and so the reason is recorded rather than the exception being silent.
 ALLOW_WORDS = {
-    "Codec",     # a made-up module name in the §1 lakefile examples, and F*'s
+    "Codec",
                  # own `Data.Codec`; not a claim about any Lean repository
-    "Rel",       # the standard name for a relation
-    "Normal",    # the standard name for a normal form
-    "Iso",       # a category-theory term
-    "Suffix",    # generic ("suffix" of a string) only when lowercase; see below
-    "Bytes",     # generic byte-sequence vocabulary
+    "Rel",
+    "Normal",
+    "Iso",
+    "Suffix", "suffix",
+    "Bytes",
 }
 
 # Lines matching these are provenance or generic prose, not project data.
