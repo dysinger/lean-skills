@@ -407,7 +407,13 @@ primitive *type mapping* (`[@@noextract_to "krml"] // primitive`), which is exac
 `@[extern]` idea applied to types. A real Lean equivalent = a new backend (`EmitNoGC`/`EmitCStar`
 + a representation/boxing pass + a driver flag) at the `EmitC`/`EmitLLVM` seam, i.e. a *compiler
 backend*, not a `lake` library; the `@[extern]` fast path (shape 2) is the stopgap that lands
-first.
+first. **Where those files are** (`Lean/Compiler/`): emission is per-`Decl` at the end of the LCNF
+pipeline (`PassManager.run` in `LCNF/Main.lean` → `IR.toIR`/`IR.compile`); the C backend is
+`LCNF/EmitC.lean`, the LLVM one `IR/EmitLLVM.lean` (+ `LLVMBindings.lean`); the representation
+decisions a no-GC target must replace live in `LCNF/ExplicitBoxing.lean`, `LCNF/ExplicitRC.lean`,
+`LCNF/MonoTypes.lean`, `LCNF/BaseTypes.lean`. A new emitter sits **parallel to `EmitC.lean`**
+and is selected by a driver flag — it is a patched `lean`, not a post-pass over the `.c` that
+`EmitC` already emitted.
 
 **`WellFounded.fix` + an outer `match` on the input produces an unreducible two-arg
 `match s, ih` — and the `ih` argument type fixes `s` to the scrutinee.** A `fix` body
