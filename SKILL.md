@@ -713,6 +713,18 @@ declares a type `Acme`, then `#print axioms Acme` resolves the *type*, reporting
 and pass a bare `import` (not the module path) to `lake env lean`. The trailing
 `unknown declaration 'main'` from `lean --run` is the interpreter, not a proof failure.
 
+**Check ONE module with `lake env lean <file>`, not bare `lean`, not `lean --stdin`.**
+`lake env` is what puts `.lake/build/lib/lean` on `LEAN_PATH`, so an `import` of a
+sibling module resolves.  Bare `lean X.lean` and `lean --stdin` both fail with
+`object file '.../Y.olean' does not exist` on any module that imports something,
+and `--stdin` cannot see the search path at all.  Measured 2026-12-10
+(Lean 4.36.0): `lake env lean Codec/Iso.lean` → exit 0, 2.8s.  A module whose
+imports are not yet built needs one `lake build` first.
+
+`lean --server` is a full LSP (hover, completion, diagnostics; more capable
+than F*'s), but it is not needed to typecheck one module — `lake env lean`
+reports errors with `file:line:col` and a non-zero exit.
+
 ---
 
 ## 3. `partial`, coinduction, nonempty
