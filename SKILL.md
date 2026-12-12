@@ -1614,3 +1614,79 @@ the title rather than truncating the body.
 - 2026-12-04 — **A `show` on a structure's field does not reduce, and reaching the field through the struct's own `rfl` equation is the fix.** At `(inverse i).apply x`, `show some (unapply x) = some s` failed with "not definitionally equal", even though the composite's `apply` *is* its argument's `unapply`. A structure literal's projection is exactly what `split`/`unfold`/`show` do not penetrate — this is the same fact as "a `def`'s structure-field projection defeats `unfold`", wearing the goal-side hat. Use the equation the struct publishes (its own `rfl` equation for the composite), or restate the shape as a `have` at the reducer that *does* fire. **The worse failure mode is when `show` succeeds**: it sometimes accepts a goal you did not mean and then closes it, so a struct-law branch that "just worked" deserves a re-read of the goal it printed.
 
 - 2026-12-04 — **A docstring or skill note that describes the *history* of a claim re-fires the claim.** Writing "this used to say `[propext, Quot.sound]`-only" inside a declaration whose footprint is asserted makes the footprint arm read the historical phrase as a live claim. The general hazard is larger than that project: **any checker that scans prose for patterns cannot tell narration from assertion**, so an explanatory sentence must describe the history *without reproducing the claim's spelling* ("used to state two different footprints two sentences apart" rather than the literal axiom list). This is worth carrying wherever prose is machine-read — the fix is never "teach the scanner about history", because the set of phrasings for "this used to say X" is unbounded and the set of phrasings for "this says X" is what the checker exists to catch.
+
+---
+
+## 8. Porting a spec tier between two provers: the OTHER language is not the reference
+
+Measured 2026-12-12, porting an F\* codec spec tier into Lean.  This is about the
+*boundary* between the two languages, not the proof tactics — §2/§2c assume you
+are already inside Lean and know what the statement should be.
+
+### The rule: state the shape from the contract, not from the other language
+
+An F\* → Lean port tempts you to mirror the F\* *spellings*, because they are the
+only spelled-out version in front of you.  Do not.  When a contract file pins the
+names, the carriers and the law statements (a `SHARED.md`-style document), the
+port's statements come from **that**, and the other language is evidence about
+*how a goal was reached*, not about what the statement is.
+
+Concrete: the pinned Lean statement
+
+```lean
+def decode {α : Type} (d : Codec α) {n : Nat} (s : Bytes n) : List (α × Suffix n)
+
+theorem decode_spec (d : Codec α) (x : α) {n : Nat} (s : Bytes n) (r : Suffix n) :
+    (x, r) ∈ decode d s ↔
+      ∃ (s₀ : Bytes (n - r.remaining)), s = r.prepend s₀ ∧ Rel d x s₀
+```
+
+came from the contract, verbatim-shaped.  The F\* version has the *same
+proposition* with a refined `byte_seq` and a `suffix` record instead of an index.
+Copying the F\* *syntax* would have produced a Lean file with a bag of
+`Seq.length` hypotheses to compensate for an index that Lean already has — work
+that exists only because the port ignored its own carrier.
+
+**The tell that you are copying spellings rather than the shape:** you are proving
+`length s = n` side conditions that the Lean type should have made unnecessary.
+
+### Enumerate what does NOT transfer, before you start
+
+Two languages with the same word can differ in whether it is a *constructor*, a
+*function* or a *notation*, and a port that does not check collides or silently
+shadows.  Check each name in **both** trees before writing it:
+
+```bash
+grep -nE '^(def|theorem|abbrev|inductive|structure) +NAME\b' path/one path/two
+```
+
+Measured case: `empty` is an **inductive constructor** in both libraries
+(`Codec.empty : Codec α`), so "add an `empty` combinator" is a *second spelling of
+a name that already exists*, not a missing function.  A catch-up task phrased
+"add `X`" is wrong whenever `X` is already a constructor — the parity gap is in
+the *laws over* `X`, not in `X`'s existence.
+
+### A green build is not a parity check
+
+A multi-language gate (`checks.<sys>.<pkg>`) runs **each prover's own** proofs and
+the formatter.  It has no notion of "the two trees must carry the same names", so
+it stays green while one tree is three tasks ahead.  When the two trees are
+supposed to match, the check is a **grep of the symbols that must exist in both**,
+run before any claim of completion:
+
+```bash
+grep -rnE '^(def|theorem|lemma) +(decode|encode|SPEC_TIER_NAMES)\b' other/tree/
+```
+
+An empty answer is a failure.  This is the one gate that does not exist unless you
+write it, and its absence is silent.
+
+### Report the un-portable part; do not absorb it
+
+Some differences are the *carrier* and are expected (a length index vs a refined
+value; see §2c item 3 — rewriting a length inside an indexed type).  Others are
+not.  If a statement cannot be reproduced above the carrier, that is a finding
+about the **contract**, and the honest move is to stop and report it with the
+minimal goal that fails.  Absorbing it — weakening the Lean statement to fit, then
+"documenting the difference" — converts a design question into a quiet divergence,
+and the divergence is exactly what the port existed to remove.
