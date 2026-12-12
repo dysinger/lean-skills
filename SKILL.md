@@ -1690,3 +1690,103 @@ about the **contract**, and the honest move is to stop and report it with the
 minimal goal that fails.  Absorbing it — weakening the Lean statement to fit, then
 "documenting the difference" — converts a design question into a quiet divergence,
 and the divergence is exactly what the port existed to remove.
+
+## 9. An indexed carrier costs a lemma library the unindexed side does not need
+
+Measured 2026-12-12, the same port as §8.  This is the *mechanism* behind
+"§8's carrier difference", and it is the single largest surprise in a port from
+a refined-value carrier (`Seq byte` + a `length` refinement) to a length-indexed
+one (`Fin n → UInt8`).
+
+### What happens
+
+With `abbrev Bytes (n : Nat) := Fin n → UInt8`, **every** operation that changes
+the length carries a `Nat` equality inside a `cast`:
+
+```lean
+def splice {n m : Nat} (hm : m ≤ n) (s₁ : Bytes m) (s₂ : Bytes (n - m)) : Bytes n :=
+  cast (congrArg Bytes (splice_add hm)) (concat s₁ s₂)
+```
+
+and a `structure Suffix (n : Nat)` with `bytes : Bytes remaining` makes its
+`prepend` a `splice` whose prefix length is `n - t.remaining`, i.e. a term full
+of `Nat.sub`.  The laws are then stated over `r.prepend s₀ = s` and every proof
+obligation is `n - (n - t.remaining) = t.remaining`-shaped.
+
+**The source side needed none of this.**  `Seq.append` on an unindexed sequence
+is total, so its SMT sees `Seq.length s` directly and no cast ever appears.
+
+### The rule
+
+**Budget the lemma library, and do not mistake it for sloppiness.**  The port
+needed ~800 lines of `Nat`/`Fin` facts before the first law would close:
+`cast_fun_apply`, `cast_fin`, `cast_bytes_val(′|_symm)`, `concat_eq_splice`,
+`splice_apply`, `sub_sub_add`, `prepend_assoc`, `bdrop_drop_eq_bytes`, …
+They are arithmetic about `Fin n → UInt8` with exactly one spelling; they are
+not library design, and deleting them re-breaks the law statements.  Write them
+as their own section of the carrier module, with a header that says *"this is the
+measured cost of the index"*, so the next reader does not try to remove them.
+
+**The tell, differing from §8's tell:** §8's is *"you are proving `length s = n`
+side conditions the type should have made unnecessary"* (that means you copied
+spellings).  This one is *"you are proving `Nat.sub` identities"* — that means
+the index is doing its job and the tax is due.  Both look like busywork; only the
+first is a mistake.
+
+### Two `cast` traps inside this work
+
+- `cast` at `Bytes n` lives at the **function** level (`Fin n → UInt8`), so it
+  does not reduce pointwise on its own.  You need
+  `cast (congrArg (fun X => X → γ) h) f x = f (cast h.symm x)` named as a lemma,
+  then `simp only [cast, Fin.cast_mk]` per index.
+- `cast (congrArg Fin e) i = Fin.cast e i` is what lets a `Nat` equality discharge
+  an index; for the **reverse** direction use `Fin.val_cast` and `Fin.ext`.  A
+  `subst`/`cases` on the equation often fails with *"dependent elimination
+  failed"*; `Fin.ext` + `omega` on the `.val` goes through.
+
+## 10. `lake env lean FILE` reads the `.olean`; `lake build` writes it
+
+Measured 2026-12-12, cost: ~20 minutes of confusing "unknown identifier" on
+names that were plainly in the imported file.
+
+`lake env lean Codec/X.lean` puts the package's `.olean` search path on PATH, so
+`import Codec.Y` resolves — **but it does not rebuild `Codec.Y`.**  If you edited
+`Y.lean` and then check `X.lean`, you are checking against the *old* `Y.olean`
+and the edit appears absent:
+
+```
+error: unknown identifier 'splice'      -- but splice is in Codec.lean, line 98
+```
+
+**Rule: `lake build <Dep>` (or `lake build`) before `lake env lean <File>`**, any
+time the file you changed is an *import* rather than the file you are checking.
+
+Corollary, and the reason `lake env lean` is still the right loop: **`lake build`
+applies `-DwarningAsError=true` and `lake env lean` does not.**  A file can pass
+`lake env lean` and fail `lake build`.  The warnings that become errors are not
+only `sorry` — they include linter warnings:
+
+```
+error: This simp argument is unused:  foo
+error: `if_pos` has been deprecated: Use `ite_eq_left` instead
+error: `dif_pos` has been deprecated: Use `dite_eq_left` instead
+```
+
+So: iterate with `lake env lean` for speed, but **never report green until the
+`lake build` (or the nix check) has passed**, and read its output — a deprecated
+`if_pos`/`dif_pos`/`if_neg` will fail the real gate while the fast loop is silent.
+Prefer `split` over `if_pos`/`if_neg`, and `Fin.cast`/`Fin.ext` over `dif_pos`.
+
+## 11. The staging trap: an untracked file is not in the nix sandbox
+
+Measured 2026-12-12, twice in one project (`Codec/LeafProbes.lean`, and
+`Data.Codec.Spec.LawProbes.fst` in F\* before it).
+
+A nix package whose `src = ./.;` sits inside a git flake resolves through the
+flake's **git filter**, so the sandbox sees the *tracked* tree plus staged files.
+A newly created file that is not `git add`-ed is therefore **absent**, and the
+build fails with `no such file or directory` for a file that plainly exists on
+disk.  The check then "passes" against a tree that does not contain your work.
+
+**Rule: `git add` a new module before building it.**  If a nix build says a file
+you can `cat` does not exist, this is the reason — not a nix bug.
