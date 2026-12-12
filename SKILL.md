@@ -1790,3 +1790,62 @@ disk.  The check then "passes" against a tree that does not contain your work.
 
 **Rule: `git add` a new module before building it.**  If a nix build says a file
 you can `cat` does not exist, this is the reason — not a nix bug.
+
+## 12. "Unconditional" is NOT a portable property — a law ports with hypotheses on one side only
+
+Measured 2026-12-12, grading a ported law set row by row.  Section 8 says *state
+the shape from the contract*, but the contract may describe the **source** tree's
+property, and a port can legitimately violate it **without** violating the law.
+
+### The case
+
+The contract said "the six laws, **every one unconditional**".  In Lean all six
+were.  In F\* one of them was not:
+
+```lean
+-- Lean: no hypothesis beyond the encoder's own result
+theorem decode_encode (d : Codec α) (x : α) :
+    ∀ {m : Nat} {s : Bytes m}, encode d x = some ⟨m, s⟩ →
+      ∀ {q : Nat} (r : Bytes q),
+        (x, Suffix.drop m (concat s r)) ∈ decode d (concat s r)
+```
+```fstar
+(* F*: two extra conjuncts *)
+let decode_encode (#a: Type) (d: codec a) (x: a) (#m: nat) (s: byte_seq) (r: suffix m)
+  : Lemma
+  (requires encode d x = Some s /\ Seq.length s = suffix_consumed r /\
+            m = Seq.length (Seq.append s r.bytes))
+  (ensures memP (x, r) (decode d (Seq.append s r.bytes)))
+```
+
+**Why.**  The remainder is `Bytes q` in Lean and a `suffix m` **position** in F\*.
+A position must know how many bytes it consumed, so the *length of the encoded
+prefix* becomes a hypothesis — `byte_seq` has no index to read it from.  `Bytes m`
+already carries it.  The consequent is the same sentence; only the hypotheses
+appear.
+
+### The rule
+
+**Before repeating "unconditional" as a parity claim, open both statements.**  A
+missing hypothesis on one side is not automatically a weakening — check which
+carrier fact replaced it.  Two grades are both wrong here:
+
+- `SAME` — the statements are not literally the same;
+- `FAR` — the difference is the carrier, which is the one kind of difference a
+  carrier-aware contract permits.
+
+The right grade is `CLOSE` citing the carrier row.  **The tell:** the extra
+hypotheses are all `Nat`/length equations about the *input the value was encoded
+to*.  A carrier tax looks like that; a real weakening looks like a hypothesis
+about the **description** (`Functional`, `Unambiguous`, `LengthDet`) — which is
+what "unconditional" was actually protecting.  Re-read the word that way:
+*no hypothesis about the description*, and the port is fine.
+
+### And grade only what exists
+
+The same exercise surfaced a law `ABSENT` from **both** trees (it belonged to a
+runtime tier neither had ported).  A row that is absent on both sides still needs
+a grade and a citation — `ABSENT` with the scope section that excludes it — and
+if no section excludes it, **the table's gate is unreachable and that is the
+finding**.  Do not grade it `SAME` because "nobody is worse off"; the table
+exists to record exactly this.
