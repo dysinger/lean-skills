@@ -1849,3 +1849,65 @@ a grade and a citation — `ABSENT` with the scope section that excludes it — 
 if no section excludes it, **the table's gate is unreachable and that is the
 finding**.  Do not grade it `SAME` because "nobody is worse off"; the table
 exists to record exactly this.
+
+## 13. Mutation-testing a probe: the mutation may force you onto the silent path
+
+Measured 2026-12-12, on a golden test that asserted "`alt` emits no tag byte".
+
+You want to know a probe *binds* — that a mutation of the definition turns it
+RED.  So you mutate the definition and re-check the probe.  **The trap is that
+the mutation usually breaks the mutated file's own proofs**, so the ordinary
+`lake build` refuses to produce a `.olean` for it:
+
+```
+error: Codec/Encode.lean:134:22: This simp argument is unused: hp
+error: build failed
+```
+
+The tempting next step is `lake env lean Codec/Probe.lean` — which *succeeds*,
+and is **green** — because per §10 it read the **old** `.olean`.  The mutation
+was never linked.  Reported naively, this says "the probe does not bind", which
+is the opposite of the truth.
+
+**Rule: in a mutation test, make the mutated definition build, then confirm the
+`.olean` is fresh before reading the probe.**
+
+```
+lake build Codec.Encode          # or `rm -f .lake/build/lib/lean/Codec/Encode.olean` first
+ls -la .lake/build/lib/lean/Codec/Encode.olean     # mtime must be from this run
+lake env lean Codec/Probe.lean
+```
+
+Making the definition build is easy and honest **when the proofs are the thing
+you are not testing**: cut the law-proof section out of the *copy* (never the
+repo), so the mutant is just the definition.  It is a negative control, not a
+commit.
+
+**The cheap instrument: a timestamp check.** `ls -la … .olean` costs nothing and
+distinguishes "probe does not bind" from "probe bound the old code", which are
+opposite conclusions from identical output.
+
+### Two more things this measurement produced
+
+**Per-witness isolation, because a file stops at the first error.**  A module
+with six probes reports **one** failure.  If you conclude "all six bind" from
+that, you are wrong about five — you have not run them.  F\* stops at the first
+error; Lean reports all its own.  Emit each probe into its **own module**
+(header + one lemma, `module` name matched to the filename, else `Error 141`)
+and check them in a loop.
+
+**The mid-result is the finding.**  Mutating **one branch** of `alt` gave:
+
+| mutation | left-arm probes | right-arm probes |
+|---|---|---|
+| *(shipped)* | GREEN | GREEN |
+| left branch tagged only | RED | **GREEN** |
+| both branches tagged | RED | RED |
+
+The right-arm probes are green under a left-branch-only tag because that path
+is never taken.  So the right-arm group looked *redundant* under the first
+mutation and is in fact the only thing that catches a tag on the fall-through
+branch.  **A one-sided mutation does not measure coverage; it measures coverage
+of one side.**  State which mutation each group is sensitive to, and do not
+delete the "equivalent" group until you have run the mutation that separates
+them.
