@@ -1911,3 +1911,75 @@ branch.  **A one-sided mutation does not measure coverage; it measures coverage
 of one side.**  State which mutation each group is sensitive to, and do not
 delete the "equivalent" group until you have run the mutation that separates
 them.
+
+## 14. The axiom gate's module list is the gate: an unlisted module is unchecked, and it still prints OK
+
+**The setup.**  `Codec/NoEscape.lean` walks the environment and reports any
+declaration from "our" modules whose axiom set escapes `allowedAxioms`.  The
+module set was a **hand-written list**:
+
+```lean
+def ourModules : Array Name := #[`Codec.Iso, `Codec.Codec, …]
+```
+
+**The failure, measured.**  A new module `Codec/BenchOps.lean` was added,
+imported by `Codec.lean`, and proved three theorems with `native_decide`.  The
+gate printed `NOESCAPE-OK`.  It was not lying about what it checked — it simply
+never looked: `Codec.BenchOps` was not in `ourModules`, and
+`Codec.Combinators` (added earlier, with five proved laws) was missing too.
+
+```
+lake env lean Codec/NoEscape.lean   ->  NOESCAPE-OK        (before)
+# after adding `Codec.BenchOps` and `Codec.Combinators` to ourModules:
+lake env lean Codec/NoEscape.lean   ->  NoEscape: the following declarations rest on an axiom:
+  Codec.Ops.roundSum_satAccept depends on axiom …native_decide.ax_1_1
+  …
+```
+
+**The rule.**  A gate whose coverage is a hand-maintained list must be *tested
+by planting*: put `axiom sneaky : 1 = 2` (or a `native_decide` proof) in a
+**new** module, confirm the gate fails, then remove it.  If the gate is green,
+that proves nothing about a module nobody listed.
+
+**And the fix is not "allow `native_decide`".**  It was replaced by
+`simp`/`decide` in every case.  Two recipes that did the work:
+
+- `native_decide` on a concrete arithmetic statement → `simp [def, def, …]`
+  from the definitions, closing by computation in the kernel.
+- a `foldl` over a list of **enumerated constructors** resisted both `simp`
+  and `decide`; `simp (config := { decide := true })` discharges it, because the
+  guard is `BEq`-shaped (`if op == Op.satAccept then …`) and the default `simp`
+  leaves those standing.
+
+## 15. `decide` fails on a goal whose `Decidable` instance is an unreduced `BEq`; `simp (config := { decide := true })` is the tool
+
+Reproduced shape:
+
+```lean
+def digestOf (a : Array UInt8) : Nat := … (if op == Op.satAccept then i else 0) …
+example : digestOf fillBuf = 13620 := by
+  unfold digestOf; simp only […]; decide      -- ✗ "failed to reduce"
+```
+
+`decide` must produce `Decidable` for the **whole** goal; an `if … == … then`
+inside it is not reduced on the way.  The linter is also load-bearing here:
+under `-DwarningAsError=true` an unused `simp` argument is an error, so the
+argument list must be trimmed to exactly what fires (the linter names them).
+
+## 16. A hand-written list check must also report what it does NOT cover
+
+Related to §14, and the general form of the lesson: a parity or coverage
+checker that reports "N rows, all present" without printing its **denominator**
+cannot be distinguished from one that is not looking.  The fix that made the
+checker trustworthy was to print
+
+```
+247 declarations in Lean, 209 in F*, 129 names covered by 63 rows
+Lean covered 58, exempt 106, REQUIRED 0, test/probe/bench 73, not-API 10
+ABSENT ROWS (1) -- declared gaps, and NOT parity: row 6
+```
+
+and to fail on an unrowed name in an API module **and** on a dead exemption
+(an exemption naming a declaration no tree has — "an exemption for an absent
+name excuses nothing and hides the next drift").  A green run that cannot say
+what it did not check is worse than a red one.
