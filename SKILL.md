@@ -2055,9 +2055,8 @@ nodes of the other), so nothing would have failed if an edit broke it.
 
 ## 20. Cross-language value tables (conformance): `decide` on projections, per-row mutation, and the cursor you must state
 
-Measured 2026-12-14 (codec T7.2/T7.3: `Codec/Conformance.lean`,
-`Codec/ConformanceOne.lean`; F* twins `Data.Codec.Spec.Conformance.fst`,
-`Data.Codec.Spec.Runtime.Conformance.fst`).
+Measured 2026-12-14 (a two-tree codec conformance table; the F* twin is the F*
+skill's fstar-build §25).
 
 - **`decide` works on *projections*, not on the indexed carrier.**  `decode d s`
   returns `List (α × Suffix n)` and `Suffix`/`Bytes` have no reducing
@@ -2075,9 +2074,9 @@ Measured 2026-12-14 (codec T7.2/T7.3: `Codec/Conformance.lean`,
   (the §13/§17 trap).  Cut the *scratch copy* to the definition (no theorems),
   `lake build` it, then check each row in its **own** module (importing the
   definition modules, re-stating only that row) and read the output per row.
-  Measured: `decodeOne`'s byte leaf past-the-end answer changed to `some (0, i)`
-  → 35 RED / 32 GREEN, the same 35 rows in both trees; `row1_c0` stays green.
-- **A round-trip row is one theorem** (`row20_forward` / `row21_backward`
+  Measured: a byte leaf's past-the-end answer changed to `some (0, i)` → 35 RED
+  / 32 GREEN, the same 35 rows in both trees; the cursor-0 row stays green.
+- **A round-trip row is one theorem** (e.g. `row20_forward` / `row21_backward`
   asserting both `encode` and `decode`), not a `_decode`/`_encode` pair — a
   golden-file driver must accept it (and a row's literal is found in the
   statement after normalising `uy`/`(n : T)` annotations).
