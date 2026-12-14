@@ -1837,7 +1837,7 @@ carrier fact replaced it.  Two grades are both wrong here:
 The right grade is `CLOSE` citing the carrier row.  **The tell:** the extra
 hypotheses are all `Nat`/length equations about the *input the value was encoded
 to*.  A carrier tax looks like that; a real weakening looks like a hypothesis
-about the **description** (`Functional`, `Unambiguous`, `LengthDet`) — which is
+about the **description** (`Functional`, `Unambiguous`, `Deterministic`) — which is
 what "unconditional" was actually protecting.  Re-read the word that way:
 *no hypothesis about the description*, and the port is fine.
 
@@ -1983,3 +1983,72 @@ and to fail on an unrowed name in an API module **and** on a dead exemption
 (an exemption naming a declaration no tree has — "an exemption for an absent
 name excuses nothing and hides the next drift").  A green run that cannot say
 what it did not check is worse than a red one.
+
+---
+
+## 17. A stale `.olean` makes a mutation test lie, and a *fresh* one is a timestamp check
+
+Measured the same day as §13/§14, and it is the sequel they describe.  You
+mutate a definition to prove a probe binds, the mutated file's own proofs stop
+closing, `lake build` refuses it — and the probe still runs **green**, because
+`lake env lean Probe.lean` read the *previous* `.olean`.  So a "probe does not
+bind" conclusion can be exactly backwards.
+
+**The instrument is a timestamp, not a guess.**  `ls -la .lake/build/lib/lean/…
+/X.olean` after the build; the mtime must be from this run.  Two rules:
+
+- If you are mutating to test a probe, **make the mutant build** — cut the
+  law-proof section out of a *scratch copy* (never the repo) so the definition
+  alone compiles, and then read the probe.
+- A module that reports one error stops there: **per-row isolation**.  Emit each
+  probe into its own module (header + one lemma, module name matched to the file)
+  and check them in a loop — a single failure says nothing about the others.
+
+**The one-sided mid-result is the finding:** mutating one branch of a
+two-branch definition made the left-branch probes RED and the right-branch ones
+GREEN (they never take that path).  So a one-sided mutation measures one side;
+state which mutation each group is sensitive to, and do not delete the
+"redundant" group until you have run the mutation that separates them.
+
+## 18. A `let`-bound identity at a literal is not a `decide`-goal — reduce it or restate it
+
+Two shapes that read as "obvious", both measured:
+
+- **`decide` does not close `f = g` on functions**, however concrete.  No
+  `Decidable` instance enumerates a `Fin n → α`.  Close the *values* (a
+  `Nat`/`Option`/`List` equality) and lift with the roundtrip lemma, or
+  `funext` + `Fin.cases` per index.
+- **`#eval` of a `Sigma`/indexed type with no `Repr` aborts** with a *codegen*
+  message (`compiler IR check failed … unknown join point`), which reads as a
+  compiler bug and is a missing instance.  Project to the payload
+  (`.map (fun p => p.1)`) or add `deriving Repr`.
+
+## 19. Two provers, one proposition: the cross-language check is a *value* table, not a name grep
+
+A name-presence checker (grep each tree for the same identifiers) stays green
+while two implementations **compute different answers** — the two are different
+objects, and the checker's own output should say so.  Measured in a two-prover
+project: `decode`/`encode` agreed in both trees on every tested input, but
+**no check compared the values**; the agreement held by clause-for-clause
+coincidence (an `if` guard present at leaves of one tree and absent at composite
+nodes of the other), so nothing would have failed if an edit broke it.
+
+**The shape that makes it a property rather than a hope:**
+
+- One **shared instance list** and one **golden table**, compiled against in
+  both trees, each row a **proved theorem** (`decide` / `assert_norm`), never a
+  `#eval` printout compared by eye.
+- **Failure rows are mandatory.**  A table of successes cannot distinguish
+  "agrees" from "agrees on the easy half" — the same reason §15 exists.
+- **State the domain of the proposition, including its boundary.**  For a
+  cursor-indexed decoder that means the cursor *past the end of the input*: the
+  case where the two agree only by accident is precisely the one to put in the
+  row.
+- **Mutate the decoder, not the row**, and read which rows go red — per row,
+  because a module reports one failure and certifies nothing about the others
+  (§17).
+- **Make it package-generic.**  A mechanism written inside one package is not
+  inherited by the next; the package supplies a golden file, the driver is
+  stock, and a package with no table **fails** rather than going unchecked.
+  Print the denominator (rows read, proved, graded `N/A` and why) because a green
+  run that cannot say what it did not check is worse than a red one (§16).
