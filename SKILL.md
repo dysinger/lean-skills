@@ -2052,3 +2052,36 @@ nodes of the other), so nothing would have failed if an edit broke it.
   stock, and a package with no table **fails** rather than going unchecked.
   Print the denominator (rows read, proved, graded `N/A` and why) because a green
   run that cannot say what it did not check is worse than a red one (§16).
+
+## 20. Cross-language value tables (conformance): `decide` on projections, per-row mutation, and the cursor you must state
+
+Measured 2026-12-14 (codec T7.2/T7.3: `Codec/Conformance.lean`,
+`Codec/ConformanceOne.lean`; F* twins `Data.Codec.Spec.Conformance.fst`,
+`Data.Codec.Spec.Runtime.Conformance.fst`).
+
+- **`decide` works on *projections*, not on the indexed carrier.**  `decode d s`
+  returns `List (α × Suffix n)` and `Suffix`/`Bytes` have no reducing
+  `DecidableEq`; define
+  `decodeProj d s := (decode d s).map fun p => (p.1, p.2.consumed)` and
+  `encodeProj d x := match encode d x with | some ⟨n, bs⟩ => some ((List.finRange n).map bs) | none => none`,
+  then every row is `decodeProj … = <literal> := by decide`.  For a plain
+  `Option (α × Nat)` result (`decodeOne`) `decide` works directly — no projection.
+- **The cursor domain is part of the row, and `|bytes|−1` for an empty input is
+  `−1`** — state it `N/A` (not a `Nat`), never silently drop it.  For a 1-byte
+  input `|bytes|−1 = 0` coincides with cursor 0: say so in the table.
+- **A per-row mutation needs a *definition-only* build of the mutated module.**
+  Mutating `decode`/`decodeOne` breaks the module's own `decode_spec`/`decodeOne_mem`,
+  so `lake build` refuses the `.olean` and the probe silently reads the old one
+  (the §13/§17 trap).  Cut the *scratch copy* to the definition (no theorems),
+  `lake build` it, then check each row in its **own** module (importing the
+  definition modules, re-stating only that row) and read the output per row.
+  Measured: `decodeOne`'s byte leaf past-the-end answer changed to `some (0, i)`
+  → 35 RED / 32 GREEN, the same 35 rows in both trees; `row1_c0` stays green.
+- **A round-trip row is one theorem** (`row20_forward` / `row21_backward`
+  asserting both `encode` and `decode`), not a `_decode`/`_encode` pair — a
+  golden-file driver must accept it (and a row's literal is found in the
+  statement after normalising `uy`/`(n : T)` annotations).
+- **The stock driver prints its denominator** (`23 rows read; Lean 23/23`) and a
+  package with its golden file deleted must FAIL (`--self-test` → exit 1).
+  A driver that reads rows by `splitOn`/regex returns `[]` on a non-match and
+  passes green — make the missing row a failure, not a skip (§16).
