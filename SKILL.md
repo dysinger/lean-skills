@@ -2084,3 +2084,20 @@ skill's fstar-build §25).
   package with its golden file deleted must FAIL (`--self-test` → exit 1).
   A driver that reads rows by `splitOn`/regex returns `[]` on a non-match and
   passes green — make the missing row a failure, not a skip (§16).
+
+## 21. Lean `decodeOne` already IS the F* `decode_one` (same option (a × nat) answer)
+
+Measured 2026-12-14 (the F* runtime tier `Data.Codec.Spec.Runtime.decode_one` is
+Lean's `decodeOne` clause for clause: `match d with | .iso … | .seq … | .alt …
+| .empty | .pure x | .byte | .satisfy p`, `option (a & nat)` in F* /
+`Option (α × Nat)` in Lean).  No new Lean API was added for the F* C-tier
+`ans a` record: `ans` is the *C* spelling of the same answer (`ok : bool`,
+`value : option a`, `next : U32.t`), and the correspondence is the iff
+`some (x, c) ↔ ok = true ∧ value = Some x ∧ next = c`; `none ↔ ok = false`.
+
+So when the F* Pulse tier adds a composite entry point (e.g. `decode_iso_p`,
+the `iso` node over a byte leaf — 2026-12-14), the Lean counterpart already
+exists: `decodeOne (.iso j d) a i` = `(decodeOne d a i).bind fun (x, c) =>
+(j.apply x).map fun y => (y, c)`; the pairing probe (Lean `decide` theorem +
+C harness on the extracted `fn`) is what extends, and `#print axioms
+decodeOne_mem` is already `[propext, Quot.sound]`.
