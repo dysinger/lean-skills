@@ -2101,3 +2101,46 @@ exists: `decodeOne (.iso j d) a i` = `(decodeOne d a i).bind fun (x, c) =>
 (j.apply x).map fun y => (y, c)`; the pairing probe (Lean `decide` theorem +
 C harness on the extracted `fn`) is what extends, and `#print axioms
 decodeOne_mem` is already `[propext, Quot.sound]`.
+
+## 22. A flat, extractable arena for a polymorphic description: the **bytes carrier**, and why the indexed GADT does not extract (measured 2026-12-15)
+
+The problem: a spec description is polymorphic in its value type
+(`Seq : desc a -> desc b -> desc (a & b)`).  A flat, monomorphic node array
+answering `UInt8` cannot represent it (`desc (UInt8 × UInt8)` ≠ `desc UInt8`),
+so a soundness law stated on the flat arena would have to be restated per
+concrete shape (`ans2`/`ans1`).  Two alternatives were measured:
+
+- **Typed/indexed arena** — a GADT `desc : Type -> Type` with
+  `ASeq : desc a -> desc b -> desc (a & b)`, or a flat `cell = C2 : a : Type ->
+  icodec a -> cell` with an index-recovery `cell_a : cell -> Type`.  This gives
+  the general law in one line (`decode_one_mem` at the projection) and closes
+  all seven constructors — **but it does not extract to C**: a GADT constructor
+  that stores a `Type` is an existential package (`Error 368`), and the `nat`
+  child index is `Prims.int` (`Error 368`).  Spec tier only.
+- **Bytes carrier** — the arena answers a fixed carrier `seq U8.t` (the decoded
+  value's bytes); `Seq` appends the two carriers; the description is **derived
+  from the arena** (a `Type`-valued ghost `{ gd : Type; g : desc gd }`), and the
+  ONE law is `decode_arena … = Some (c, ci) ==> ∃ x. rel (arena_desc).g x c`.
+  Flat node array with `UInt8`/`UInt32` fields and function fields (the `iso`
+  node's `apply`), so it **extracts**; one induction over the node index.
+  `Iso` returns the child's own bytes (guarded `length c = 1`); `Alt` needs the
+  two arms' descriptors equal (`dl == dr`) — an encoding-side image fact does
+  not supply that (it is a different condition).
+- **Termination measure** on a flat node array: children are numbered
+  *strictly greater* than their parent (pre-order), so `length nodes - kk`
+  decreases on the recursive calls; a cycle is outside the semantics' domain.
+- **Non-vacuity is a mutation of the semantics**: change the `Byte` clause's
+  next cursor `i+1 -> i+2` and the law goes RED; that is the test that the law
+  constrains the runtime and is not trivially true.
+- **The driver cannot recurse** (`fn` not in scope in its own body; a
+  self-recursive struct does not extract `Error 368`): the recursion lives in a
+  `Tot` **ghost semantics** (a continuation stack, `Alt` saving/restoring the
+  stack, `Iso` a frame) with a **tie** `dec_st == decode_arena`; the `fn` loop
+  invariant is that equation at the current state.  The alt/iso tie clauses need
+  their own frame lemmas (the machine walks the child *with* the frame on the
+  stack, and the ghost semantics' alt/iso clauses are not recursions).
+- **Two Pulse/`SizeT` faults, measured** (F* side, but the lesson is portable):
+  `uint32_to_sizet x` needs `fits x` (a ghost `Seq.length` has no fits — get it
+  from `A.pts_to_len a` *outside* the loop), and adding a length conjunct to a
+  loop invariant can make a ghost `list nat` witness `Error 228` — use the
+  `with` witness directly instead of `Ghost.reveal`.
