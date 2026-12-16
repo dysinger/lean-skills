@@ -2167,3 +2167,37 @@ concrete shape (`ans2`/`ans1`).  Two alternatives were measured:
 - **A worker's "CLOSED" is a claim** — check its `ensures` is the tie, not
   `pure True`.  And **put `timeout 300` on every prover run**: an unguarded
   Z3 query ran 90 min and ate the machine.
+
+## 24. A benchmark whose arms disagree: check WHAT each arm PRINTS before blaming the compiler (measured 2026-12-16)
+
+Three defects made a Lean-vs-C bench's sinks disagree, and none was a Lean
+compiler bug:
+
+- **The arm printed the running sink, not the round's digest.**  An
+  accumulator printed *after* `sinkAdd` is the CUMULATIVE total — after the
+  first row it is the SUM of all rows so far (row2 read `61 000 000 + 61 700 000
+  = 122 700 000`; ÷ repeats = 2454, the recorded "1313" was the same bug).  Print
+  the round's own delta (`d`), not the running `sink`; and do NOT conclude the
+  Lean compiler miscompiled until you have compared the *printed* quantity with
+  a native call of the generated object.
+- **`none` is lossy — a `satisfy` row's refusal still carries the byte.**  The
+  F* Pulse struct sets `value = b[i]` on BOTH arms; Lean's `Option` answer
+  (`none` on refusal) drops it.  The fold must re-read `a[i]` on the `none`
+  path of the *satisfy* rows only (`foldSat`); `pure`/`empty` refusal keeps `i`.
+  When you add it, re-derive every closed-form theorem (`simp`/`decide`, never
+  `native_decide`): the old values were the dropped-byte values.
+- **The hand-written C baseline lacked a term the F* reference has** (the
+  accept row's `+ i`).  Compare the two baselines (`fstar/bench/*.c` vs
+  `lean/bench/bench-ref.c`) before declaring the Lean arm wrong; port the term
+  from the reference.
+- **The C `one_round` warms up with `op(0u)` before `sink0 = g_sink`** — the
+  warm-up is NOT in the printed digest but IS in the final `sink=`.  Mirror it
+  in the Lean arm (`sinkAdd seed (benchOp op a 0)`) or the `sink=` comparison
+  is off by the warm-up sum (525 = five ops on this buffer).
+- **Use a native tester against the generated object** to settle "compiled vs
+  interpreted": `cc -O1 -o tester tester.c <objects> -e tester_main` calling the
+  exported `lp_…` symbol (the Lean `#eval` runs the interpreter and can agree
+  with the source while the binary differs — and vice versa).
+- Lean-side build note: `lake build` only links with the nix clang wrapper on
+  PATH (bare `/usr/bin/cc` fails `ld: library 'c++' not found`); the Lean
+  binary is in the flake's lean4 store path.
