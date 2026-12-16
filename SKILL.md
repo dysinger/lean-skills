@@ -2144,3 +2144,26 @@ concrete shape (`ans2`/`ans1`).  Two alternatives were measured:
   from `A.pts_to_len a` *outside* the loop), and adding a length conjunct to a
   loop invariant can make a ghost `list nat` witness `Error 228` — use the
   `with` witness directly instead of `Ghost.reveal`.
+
+## 23. A tie lemma that fails 4× is a false STATEMENT — and the runtime Alt/Iso shape is a uniform entry record (measured 2026-12-15/16, F* side; portable)
+
+- **After the 2nd `Error 19` on the same statement, stop proving it and check
+  the statement.**  A frame-carrying runtime machine (`FAlt`/`FIso` frames on a
+  ghost stack) tied to the ghost semantics failed 4×: the statement is FALSE
+  with a frame on the stack (the ghost semantics' Alt recurses on an empty
+  stack).  The tie that holds is to the *decoder's* answer (`decode_arena`),
+  not to the stack semantics — and the chain `decode ⇐ arena_ok ⇒
+  decode_arena ⇐ dec_st_root ⇒ dec_st` makes the composite law a 3-line
+  composition.
+- **The runtime shape for Alt/Iso** is one uniform 3-word stack entry
+  `{fk; fa; fi}` (plain scalars): seq → decode `fa` at the answer; alt → on
+  FAILURE backtrack to `fa` at the saved cursor `fi`; iso → POST-CHECK
+  `answer = fi + 1 && apply s[fi] <> None`.  No frame kinds, no ghost frame.
+- **The genuine-bytes lemma** (`decode_arena … == Some (c, ci) ⟹ i ≤ ci ≤ |s| ∧
+  c == Seq.slice s i ci`) closes by splitting cursor/slice halves, stating
+  per-tag answers as EQUATIONS (not `match` premises), and proving
+  `slice s i j ++ slice s j l == slice s i l` by extensionality.  It unblocks
+  the iso arm: the spec iso clause succeeds only if `length c = 1`.
+- **A worker's "CLOSED" is a claim** — check its `ensures` is the tie, not
+  `pure True`.  And **put `timeout 300` on every prover run**: an unguarded
+  Z3 query ran 90 min and ate the machine.
