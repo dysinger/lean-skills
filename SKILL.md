@@ -2201,3 +2201,31 @@ compiler bug:
 - Lean-side build note: `lake build` only links with the nix clang wrapper on
   PATH (bare `/usr/bin/cc` fails `ld: library 'c++' not found`); the Lean
   binary is in the flake's lean4 store path.
+
+## 25. When a proof stalls, check the OBSTACLE is a missing invariant, not a tactic (measured 2026-12-17; F* side, portable)
+
+A `while` loop's invariant after a branch failed to re-establish one conjunct
+(`U32.v sp - U32.v pn <= U32.v rcv`, the descent case).  Four things were
+learned and they are language-independent:
+
+- **The failing conjunct names what the invariant lacks.**  `ent_ok_r` gives
+  `fa < length nodes` (the frame is a valid node), NOT `fa > position` (the
+  child precedes the parent in the array).  The fix is a STRONGER stack
+  invariant (`ent_pos`: frame at array index `j` has `fa > j` for non-ISO
+  frames), not a different tactic.  Check whether the needed fact is derivable
+  from the conjuncts you have; if not, add it to the invariant.
+- **A "position" predicate over a top-at-head list is the wrong shape.**  Push
+  shifts list positions by one; the index into the array is stable and is what
+  the pre-order wf property talks about.  State the invariant over the array
+  index, not the list position.
+- **A ghost reference used by a termination measure is an invariant witness.**
+  Updating it at ONE site (push) and not at another (descent) breaks a LATER
+  branch's assert, not the site itself.  Every site that changes the measured
+  quantity must write the ghost consistently.
+- **An extra invariant conjunct can push a recursive `let rec` lemma out of
+  SMT's reach** (auto-application to `assert (pure (…))` stops; an explicit
+  call is rejected as effectful / wrong-shape).  Put the lemma's conclusion in
+  the invariant instead of relying on the lemma firing.
+- **A bool-ref `if !x` gives no branch fact** in the SMT context (a named
+  `let v = !x; if not v` does).  Language-specific, but the general shape —
+  "a branch condition may not reach the solver as a fact" — is worth checking.
