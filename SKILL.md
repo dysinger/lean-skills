@@ -2230,3 +2230,32 @@ learned and they are language-independent:
   `let v = !x; if not v` does).  Language-specific, but the general shape —
   "a branch condition may not reach the solver as a fact" — is worth checking.
 - 2026-12-17 — **Pairing rows between two provers' runtimes need a `decide` theorem on the *value*, and an all-refusing partial isomorphism is a legal value that exercises backtracking.**  Measured adding rows for an all-constructors flat-arena driver (the `fn` side) against a Lean decoder over a typed inductive description.  Three shapes: (a) a partial isomorphism whose forward and backward maps both return `none` is a legal `Iso` — its law is vacuous (`intro a b; constructor <;> (intro h; exact (by nomatch h))`), not `⟨fun h => by cases h, …⟩` (an `Iff` has two fields; `cases` on an equality with a constructor on one side is not an inductive application) — and `alt` then *backtracks* to the right arm at the golden value; (b) an identity partial isomorphism (`apply := some`) gives the "iso succeeds" row, paired with a `seq` node in the lead; (c) `alt` in a typed `Codec` requires both arms the same type — a pair-valued arm and a byte-valued arm do not unify, so the arena row must pick arms of equal type to have a Lean counterpart.  The theorem name spells the shape; the harness asserts the same literal (`ok`/`next` only when the carriers differ).  **Naming:** a task word or a numeric suffix in a module or entry-point name is not a name — modules are named for their tier and their subject.
+
+## 26. Lean layout: `lean_lib … srcDir := "…"` works, and Lean does NOT namespace declarations by module path (measured 2026-12-17)
+
+The owner asked whether Lean can separate `src/` and `test/` like F\\*'s packages
+did.  **Measured with Lean 4.36.0 / Lake 5.0.0:**
+
+- **`lean_lib X where srcDir := "test"` builds** (`Build completed successfully`).
+  `src/Codec/Decode.lean` builds as module `Codec.Decode`; `test/Test/Golden.lean`
+  builds as `Test.Golden`.  A second `lean_lib` (`CodecTest where srcDir := "test"
+  roots := #[`Test.Golden]`) compiles once it has a **root** module of that name.
+- **`srcDirs := #[…]` (plural) is NOT a field** — `unknown 'LeanLibConfig' field
+  'srcDirs'`.  The field is singular `srcDir`.
+- **A `lean_lib` without `roots :=` wants a root module named after the lib**
+  (`CodecTest` → `test/CodecTests.lean`, error `no such file or directory`) —
+  give `roots := #[`Test.Golden]` (a dotted root works) or name the file after
+  the lib.
+- **Lean does NOT namespace a module's declarations by the module path.**
+  `src/Codec.lean` (`def hello`) gives `hello : Nat` from `import Codec` —
+  `Codec.hello` is `unknown identifier`.  Namespaces come from `namespace …`
+  blocks (the tree has `namespace Codec` in `Combinators`/`Repeat`, `namespace
+  Iso`, `namespace Suffix`); the file path is only the import path.
+- **A second `lean_lib` is not in `default_target`** — `lake build` builds the
+  default lib only; build the test lib with `lake build CodecTest`.  An
+  executables-only module (`bench/Main.lean`, `lean_exe bench`) likewise needs
+  `lake build bench`, the exe is not in `default_target` — **so a broken import
+  in a bench module is not caught by `lake build`**.
+- **The owner's direction is FLAT** (`CODE_GUIDELINES.md`): no `src/`, no `test/`
+  — the module name is the location: `Codec/Decode.lean`, `Codec/Test/Golden.lean`.
+  `lean_lib Codec` (no `srcDir`) is the whole library — as the tree already is.
