@@ -2259,3 +2259,42 @@ did.  **Measured with Lean 4.36.0 / Lake 5.0.0:**
 - **The owner's direction is FLAT** (`CODE_GUIDELINES.md`): no `src/`, no `test/`
   — the module name is the location: `Codec/Decode.lean`, `Codec/Test/Golden.lean`.
   `lean_lib Codec` (no `srcDir`) is the whole library — as the tree already is.
+
+## 27. Splitting / renaming a Lean library module tree: the measured facts (2026-12-17)
+
+- **`lake build` builds only modules reachable from the library root** (`Codec.lean`
+  imports).  When the aggregator stops importing the test modules, `lake build`
+  no longer builds `Codec.Test.*` (the oleans stay stale) — a broken test module
+  then reports **no error**.  Build them explicitly (`lake build Codec.Test.Golden
+  …`) or keep the test modules reachable; the nix `lake build` gate does NOT cover
+  them.
+- **`lake env lean F.lean` uses the dependency `.olean`s, not their sources**:
+  after editing `Codec/Test/Types.lean`, `lake env lean Codec/Test/Integration.lean`
+  still checked against the stale olean and did not notice the renamed lemma;
+  `lake build Codec.Test.Integration` (which rebuilds deps) DID fail with
+  `Unknown identifier`.  Use `lake build`.
+- **A `theorem`'s name is in the namespace of the module's `namespace` block, not
+  the module path** — a declaration moved into `Codec/Test/Golden.lean` (which is
+  inside `namespace Codec.Test.Golden`) becomes `Codec.Test.Golden.decodeOne`,
+  not `Codec.decodeOne`.  Call sites that used the old unqualified name need
+  `open Codec.Test.Golden` (or qualification).
+- **`open M` of a module with many test names pulls them all into scope** — fine
+  if there are no collisions; check the names you `open`.
+- **A structure with a `Prop` field** (`fixed : norm raw = raw`): `congr 1` after
+  `unfold fill` closes `fill nz s = ⟨s, hfix⟩` (proof irrelevance), while
+  `rw [hfix]` fails with "motive is not type correct"; `cases hfix` fails with
+  "dependent elimination failed".  `unfold fill; congr` is the one-liner.
+- **A structure-field name defined with `if/where` in a record is not a
+  top-level declaration** for a text scanner; a `theorem` inside a namespace is
+  scanned under its bare name but its dotted spelling is `Namespace.bare`.
+- **An `inductive` constructor line whose doc comment is `| /-- … -/ name …`**
+  reads, after a block-comment-stripping scanner, as `|` alone on one line and
+  the name on the next — a scanner must carry the pending bar (or the
+  constructors go undetected).
+- **`lean_lib Codec` builds the whole `Codec/*` tree** (including `Codec/Test/*`);
+  a separate `lean_exe bench` is not in `default_target` — `lake build bench`
+  explicitly (same as the F* skill notes).
+- **The module docstring is part of the deliverable**: after a module move the
+  header must say what the module now holds (a header that says "the golden
+  tables" while the module also holds the one-answer decoder is a stale claim a
+  reader will trust).
