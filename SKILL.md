@@ -2358,3 +2358,39 @@ current line, `sed -n '53,68p' Codec/Types.lean` must still start at
 `inductive Codec`, and a law table's `File:line` must be the `def`/`theorem`
 line, not a guess.  `Codec.Types.fst:304` moved to `:273` after a deletion
 shifted the file.
+
+## 30. Renaming a family and the Integration guard: `lake build` does not
+elaborate `Codec.Test.*`, and a namespace hides a moved name (measured 2026-12-18)
+
+- **`lake build` builds only what the library root (`Codec.lean`) imports.**  The
+  test modules are not in that graph: a green `lake build` leaves
+  `Codec.Test.Integration` **never elaborated** after a move — measured, `lake
+  build Codec.Test.Integration` failed `Unknown identifier suffix_consumed_lt`
+  / `decode_suffix_pointwise` since the B5 move, while `lake build` was green.
+  **Always add `lake build Codec.Test.Integration` (and `lake build bench`) to
+  the gate** after touching a test module.
+- **A second `namespace N` block opened after `end N` re-names everything in it.**
+  `Codec/Test/Golden.lean` had `namespace Codec.Test.Golden … end` twice; the
+  names in the second block were `Codec.Test.Golden.<name>`, and a `#check @name`
+  at the root of `Integration` (which does not `open` the namespace) does not
+  resolve them.  Fix: close the extra namespace **before** the declarations
+  that must stay at the module root, and `#check @Codec.Test.Golden.<name>`
+  for the ones that remain inside it.  `lake build` alone will not tell you.
+- **A family rename in Lean is a word-boundary regex over every `*.lean` plus
+  `bench/Main.lean`, `bench/run.sh`, `bench/BENCH-LEAN.md`, `Integration.lean`,
+  and the F\* twin.**  Sort pairs longest-first (`decodeOne_mem` before
+  `decodeOne`), and remember `bench/run.sh` greps the assembly for the
+  **mangled Lean name** of the symbol (`_lp_codec_decodeOne___redArg`) — that
+  string is derived from the Lean name, so rename it too and keep the
+  `run.sh` assertion (`decode_at body: … byte load(s)`).
+- **`Codec.Test.*` is not API to `check-parity.py`** (`PROBE_PREFIX =
+  "Codec.Test."`): renames there need no DICTIONARY row — but the `#check`s in
+  `Integration.lean` still must compile, and a renamed `def` that another test
+  module calls by `open` is resolved by the **last `open`** (the `b0` fixture
+  word in both `Codec.Test.Types` and `Codec.Test.Alt` needed an allowlist row
+  in the parity checker's module-path check, printed with its count).
+- **`lake build` and `lake build bench`**: the `lean_exe bench` is not in the
+  default target; the `Codec.Test.Bench` module is a `Codec.Test.*` module
+  (not API).  A rename inside it (`decodeOne` → `decode_at`) must be repeated in
+  `bench/Main.lean` (`open Codec.Ops` brings `Codec.Ops.benchOp` in, but the
+  doc-comment mentions `Codec.decodeOne` — prose only, no compile effect).
