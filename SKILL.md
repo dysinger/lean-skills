@@ -2421,3 +2421,55 @@ elaborate `Codec.Test.*`, and a namespace hides a moved name (measured 2026-12-1
   `Bytes n = Fin n → UInt8` is a length index; the F* `byte_seq` refinement
   needs none.  Put that set in ONE dictionary list with its count, not 80 §5a
   rows.  A §5b "reading" of a coined stem is not a citation.
+
+## 32. Adding the missing same-word Lean twin for an F* proof step: `Suffix.*`, `rel_between_fwd/_bwd`, and the namespace-in-the-name scanner (measured 2026-12-18)
+
+- **A Lean twin of an F* `suffix_*` refinement lemma is usually `rfl`.**  F*
+  needs a `suffix_hbytes` lemma because `suffix`'s `hbytes` field is
+  `squash`ed and SMT will not read a fact off a `squash` field.  Lean's
+  `bytes : Bytes remaining` has the length in the TYPE, so the same word is
+  `theorem hbytes {n : Nat} (t : Suffix n) : (t.bytes : Bytes t.remaining) = t.bytes := rfl`
+  and `trans_remaining`, `trans_bytes`, `drop_remaining`, `id_remaining`,
+  `drop_bytes`, `prepend_eq_append` are all `rfl`.  Put them inside
+  `namespace Suffix`, so the *namespace-qualified* word is `Suffix.hbytes` ↔
+  F* `suffix_hbytes` (case + namespace only).
+- **Statements with a carrier cast are where `rfl` stops and `omega` shows up.**
+  `drop_of_append` (`bdrop m (splice hm s₁ rest) = rest`) does NOT elaborate
+  as written: `bdrop m (...)` has type `Bytes (?n - m)` and the RHS `rest :
+  Bytes k` forces `?n - m = k` — but `?n - m` does not reduce definitionally
+  to `k` (they are propositionally equal via `omega`).  Write the cast on the
+  RHS: `bdrop m (splice (n := m + k) ... (cast (congrArg Bytes e.symm) rest)) =
+  cast (congrArg Bytes e.symm) rest` with `e : m + k - m = k`, proof `rw
+  [bdrop_splice]`.  The side condition of `cast_bytes_val_symm` can be
+  discharged by `omega` as a second subgoal.
+- **The `show` in a theorem's SIGNATURE sees only the signature's own
+  binders.**  `(h : t.consumed = 0)` does not give `omega` `n - t.remaining = 0`
+  (it will not unfold the `def`); write `show n - t.remaining = 0 from h` — the
+  `def` unfolds by definitional equality.  And `(by omega)` in a signature
+  cannot use a hypothesis that is not a plain arithmetic fact about the
+  binders, so state the cast as `show … from h` (not `by omega`).
+- **A `Suffix.ext` proof needs the cast-transport form of the `bytes` field**
+  (`cast (congrArg Bytes hrem) t₁.bytes = t₂.bytes`), not `t₁.bytes = t₂.bytes`;
+  and do `cases t` before `Suffix.ext`, or the `hrem` cannot be applied.  The
+  `cast_bytes_val_symm _ _ _` rewrite leaves a side goal `n - (n - n) = n` —
+  close it with `omega`.
+- **The name-parity scanner must read BOTH spellings of a Lean declaration.**
+  `def Iso.nil` is scanned as `Iso.nil`; `m.group(1).split('.')[-1]` gives
+  `nil`, which matches nothing.  Record the full dotted name too, and record
+  a `namespace Ns` block's names as `Ns.name` (and `structure`/record fields
+  as `Field`); then build the twin's word-key from BOTH the bare name and the
+  qualified name, and drop the bare duplicate from the reverse list once the
+  qualified spelling matched (`matched_qualified`).  Measured: the dotted-def
+  fix alone closed 6 F* names (`iso_nil`, `iso_cons`, `iso_inverse`, `iso_unit`,
+  `iso_option_some`, `iso_between_iso`), the `Suffix` namespace twins 11, and
+  the `rel_between_fwd`/`_bwd` pair 2.
+- **`rel_between_fwd`/`_bwd` in Lean are one-liners on `rel_between`:
+  `(rel_between …).1` and `.2`.**  The F* statements are `requires/ensures`;
+  Lean writes them `… → …` (an implication lemma).  A theorem whose statement
+  is the forward direction of an iff is still the same word, and a graded row
+  (`SAME`) says so.
+- **When you add a Lean declaration the dictionary does not know it**: add a
+  graded row to `DICTIONARY.md` §3 (and delete the F* §5a row it replaces).
+  `check-parity.py` will name every new `UNROWED API` theorem, and a `DEAD
+  EXEMPTION` for a row whose F* name you renamed away.  `check-parity` exit 0
+  is the gate, and its printed `REQUIRED 0` is the denominator.
