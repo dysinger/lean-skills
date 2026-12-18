@@ -2298,3 +2298,25 @@ did.  **Measured with Lean 4.36.0 / Lake 5.0.0:**
   header must say what the module now holds (a header that says "the golden
   tables" while the module also holds the one-answer decoder is a stale claim a
   reader will trust).
+
+## 28. Moving two `theorem`s between Lean modules (measured 2026-12-18)
+
+- **Move the whole section, doc block included.**  A `theorem` moved from
+  `Codec/Lemmas/Decode.lean` to `Codec/Test/Golden.lean` keeps working only if
+  its own imports are present in the destination (`Codec.Test.Golden` already
+  `import`s `Codec.Decode` etc.) and the destination is inside the right
+  `namespace` block (`Codec.Test.Golden`).  `lake build` passes; the moved
+  names are then `Codec.Test.Golden.<name>`, not `Codec.Lemmas.Decode.<name>`
+  (see §27: namespaces are not module paths).
+- **`#check @name` in `Codec/Test/Integration.lean` still resolves after the
+  move** if Integration already imports the destination (`Codec.Test.Golden`)
+  — but the `#check` sits in the wrong "Lemmas.Decode" block.  `lake build`
+  does NOT tell you; grep for the name in both trees is the check.
+- **The F* twin of the same move**: F*'s `decode_suffix_pointwise` is in
+  `Codec.Test.Golden.fst` already — the parity rule is "the same name in the
+  same module path in BOTH trees".  After moving a Lean lemma, compare with
+  `grep -n '<name>' codec/fstar/*.fst codec/lean/Codec/*/*.lean`.
+- **A module header is a claim the reader trusts**: a moved-out section leaves
+  the header saying "`decodeOne_mem` (`sound_committed`) lives here" — fix the
+  header in the same commit (the F* skill's §156 proof-side corollary is the
+  same lesson).
