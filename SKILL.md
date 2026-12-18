@@ -2394,3 +2394,30 @@ elaborate `Codec.Test.*`, and a namespace hides a moved name (measured 2026-12-1
   (not API).  A rename inside it (`decodeOne` → `decode_at`) must be repeated in
   `bench/Main.lean` (`open Codec.Ops` brings `Codec.Ops.benchOp` in, but the
   doc-comment mentions `Codec.decodeOne` — prose only, no compile effect).
+
+## 31. One word for each thing: the name-parity gate is two-directional, and widening it is not parity (measured 2026-12-18)
+
+- **A gate that was widened to pass is not parity.**  `check-names.py` compared
+  only `n`, `n[0].upper()+n[1:]`, `n.lower()`.  A change made it read
+  `DICTIONARY.md` (a §5a exemption row, a graded-row pairing) and normalise
+  snake/camel — the count dropped to zero and the commit was **reverted**: it
+  closed the gate, not the defect.  The honest counts are 298 F* API names with
+  no Lean same-word twin (199 C tier, legit; **99 outside**) and **82
+  Lean-only** names; after the namespace/camel convention the residue is
+  **75 F*-only and 82 Lean-only**.
+- **A Lean declaration's name is its namespace + last component; the scanner
+  that stores `m.group(1).split('.')[-1]` loses `Iso.nil`.**  A `namespace Codec`
+  around `def Iso.nil` gives the full name `Codec.Iso.nil`.  Compare the
+  normalised flat forms (`replace('_','').replace('.','').lower()`) of the full
+  name, the last component, and the `Codec.`-stripped form; `Iso.nil` ↔
+  `iso_nil` then matches.
+- **Same concept under two words is the defect**: Lean `Rel_iso`/`Rel_seq`/
+  `Rel_alt`/`Rel_empty`/`Rel_pure`/`Rel_byte`/`Rel_satisfy` (all `Iff.rfl`)
+  vs F* `rel_prod_unfold`/`rel_iso_pack` (lowercase: F* `let` cannot start
+  uppercase — `Error 168`).  Lean's `Iso.refl`/`Iso.law_iff`/`Iso.*_eq_some_of_*`
+  have no F* twin.
+- **The carrier is the only language-forced asymmetry**: `cast_*`/`concat_*`/
+  `splice_*`/`bdrop_*`/`btake_*`/`prepend_*`/`sub_sub_*` exist because
+  `Bytes n = Fin n → UInt8` is a length index; the F* `byte_seq` refinement
+  needs none.  Put that set in ONE dictionary list with its count, not 80 §5a
+  rows.  A §5b "reading" of a coined stem is not a citation.
