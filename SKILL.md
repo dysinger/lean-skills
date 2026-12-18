@@ -83,6 +83,7 @@ in that order and record the ruling here.
 | **`omega could not prove the goal` on a goal that is true and looks arithmetic** | [§2b-bis](#2b-bis-omega-cannot-do-nonlinear--and-the-workaround-is-generalize-then-omega) — the goal is probably **nonlinear** (a product of two variables). `ring`/`ring_nf` do not exist stdlib-only. `generalize <subterm> = p` so the residue is linear, keep `Nat.div_add_mod` as a hypothesis, then `omega`. Also there: a `foldl` that carries an accumulator needs `induction … generalizing acc`, not `acc = 0`. |
 | **A gate wants a theorem mentioning a `def` whose only content is a proved structure field, and the honest proof is `:= rfl`** | [§2d](#2d-a-theorem-written-to-satisfy-a-coverage-gate-is-not-a-law) — **do not write the `rfl`.** A `rfl` on `X.proj = f` where `X := { proj := f }` cannot fail for any edit to `f`, so it is not a law; it converts "the proxy is vacuously satisfiable" into "the gate was gamed" and inflates the theorem count. Leave the `def` allowlisted **with the true reason** instead. |
 | How do I lay out a *library* package's namespace, `lakefile`, roots? | [§1 Module & namespace layout](#1-module--namespace-layout) |
+| A theorem with ONE hit in the tree: is it dead? (graded DICTIONARY rows; dedupe test fixtures via a qualified citation, not `open`; checking a README's self-claims) | [§29](#29-dead-in-a-lean-tree-is-not-dead-if-it-is-a-graded-dictionary-row-and-dedupe-via-qualified-citation-measured-2026-12-18) |
 | `ByteArray` proofs won't reduce / `simp` stalls on a primitive | [§2 Proving over primitives](#2-proving-over-primitives) — and note the version qualifier on the `ByteArray` claim |
 | A `partial def`/recursive combinator won't typecheck | [§3 `partial`, coinduction, nonempty](#3-partial-coinduction-nonempty) |
 | Notation collision with a reserved token (`\|`, `*`, `$`, `open`) | [§4 Notation & keyword collisions](#4-notation--keyword-collisions) |
@@ -2320,3 +2321,40 @@ did.  **Measured with Lean 4.36.0 / Lake 5.0.0:**
   the header saying "`decodeOne_mem` (`sound_committed`) lives here" — fix the
   header in the same commit (the F* skill's §156 proof-side corollary is the
   same lesson).
+
+## 29. "Dead" in a Lean tree is not dead if it is a graded dictionary row, and
+dedupe via qualified citation (measured 2026-12-18)
+
+- **A theorem with ONE occurrence in the tree can still be a DICTIONARY row.**
+  `Codec/Types.lean`'s `unapply_eq_some_of_apply`, `apply_eq_some_of_unapply`,
+  `law_iff` and `Codec/Normal.lean`'s `fill_raw`, `fill_fixed`, `fill_inj`,
+  `decodeNormal_encode` have exactly one hit (their own declaration) and are
+  not in `Integration.lean`'s `#check`s — the audit called them dead.  Grep the
+  dictionary first: `fill_raw`/`fill_fixed`/`fill_inj`/`decodeNormal_encode`
+  are **graded §4b rows** (`SAME`/`CLOSE`), and the three `Iso` helpers are
+  **§5a exemption rows**.  Deleting a graded row's Lean side is a parity
+  defect (no delete one side only); the coherent options are "delete BOTH
+  trees' copies" or "keep".  When the F* counterpart has the same shape
+  (`Codec.Normal.fst` has all four), the decision is the owner's — keep and
+  record "kept: why" in the task box; do not delete.
+- **Dedupe test fixtures with a QUALIFIED citation, not `open`.**  Two F*
+  modules declared identical `b0 = 1uy`, `s1 = Seq.create 1 b0`, `refuse = fun _
+  -> false`.  Dedupe by deleting one copy and citing the other module
+  **qualified** (`Codec.Test.Types.b0`) in the lemmas.  Do NOT `open` the
+  other module: a golden-test module deliberately opens only library modules,
+  so that accumulated witness facts do not let SMT prove the golden fact for
+  the wrong reason (the module header states this design).  A qualified
+  reference gives the value without pushing the other module's facts into the
+  context.
+- **A `codec/lean` doc comment is not a build input, but a wrong one is a
+  claim the reader trusts** — fix stale headers (`untagged on the wire` ->
+  `emits no tag byte`) in the same commit as the code they describe.
+
+### Checking a README's self-claims
+
+When a README quotes `grep`/`sed` line numbers, run every one of them (they
+rot on any edit): `grep -n '| Iso :' codec/fstar/Codec.Types.fst` returns the
+current line, `sed -n '53,68p' Codec/Types.lean` must still start at
+`inductive Codec`, and a law table's `File:line` must be the `def`/`theorem`
+line, not a guess.  `Codec.Types.fst:304` moved to `:273` after a deletion
+shifted the file.
