@@ -84,6 +84,7 @@ in that order and record the ruling here.
 | **A gate wants a theorem mentioning a `def` whose only content is a proved structure field, and the honest proof is `:= rfl`** | [§2d](#2d-a-theorem-written-to-satisfy-a-coverage-gate-is-not-a-law) — **do not write the `rfl`.** A `rfl` on `X.proj = f` where `X := { proj := f }` cannot fail for any edit to `f`, so it is not a law; it converts "the proxy is vacuously satisfiable" into "the gate was gamed" and inflates the theorem count. Leave the `def` allowlisted **with the true reason** instead. |
 | How do I lay out a *library* package's namespace, `lakefile`, roots? | [§1 Module & namespace layout](#1-module--namespace-layout) |
 | A theorem with ONE hit in the tree: is it dead? (graded DICTIONARY rows; dedupe test fixtures via a qualified citation, not `open`; checking a README's self-claims) | [§29](#29-dead-in-a-lean-tree-is-not-dead-if-it-is-a-graded-dictionary-row-and-dedupe-via-qualified-citation-measured-2026-12-18) |
+| Adding the last same-word Lean twins for F* proof steps: same-module rule, no `private theorem`, cast-reading lemma, `List.flatMap` shape, unclosed `namespace Suffix`, integration `#check @Codec.…` | [§33](#33-closing-the-last-56-f-only-names-lean-twins-for-proof-steps-and-the-traps-measured-2026-12-18) |
 | `ByteArray` proofs won't reduce / `simp` stalls on a primitive | [§2 Proving over primitives](#2-proving-over-primitives) — and note the version qualifier on the `ByteArray` claim |
 | A `partial def`/recursive combinator won't typecheck | [§3 `partial`, coinduction, nonempty](#3-partial-coinduction-nonempty) |
 | Notation collision with a reserved token (`\|`, `*`, `$`, `open`) | [§4 Notation & keyword collisions](#4-notation--keyword-collisions) |
@@ -2473,3 +2474,60 @@ elaborate `Codec.Test.*`, and a namespace hides a moved name (measured 2026-12-1
   `check-parity.py` will name every new `UNROWED API` theorem, and a `DEAD
   EXEMPTION` for a row whose F* name you renamed away.  `check-parity` exit 0
   is the gate, and its printed `REQUIRED 0` is the denominator.
+
+## 33. Closing the last 56 F*-only names: Lean twins for proof steps, and the traps (measured 2026-12-18)
+
+- **The twin lives in the SAME module as the F* declaration.**  `check-parity.py`'s
+  module-path check compares the module SET of every name declared in both
+  trees; a twin placed "where it is convenient" (e.g. `Codec.Lemmas.Types`
+  for a name F* declares in `Codec.Decode`) turns the check RED.  Put the twin
+  in `Codec/Decode.lean` for a `Codec.Decode` F* name, `Codec/Types.lean` for
+  `Codec.Types`, `Codec/Lemmas/<X>.lean` for `Codec.Lemmas.<X>`.
+- **Do not use `private theorem` for a helper.**  `check-names.py`'s `L_DECL`
+  regex recognises `private theorem NAME` and records it; `check-parity.py`'s
+  `LEAN_NAME_RE` has the same `private` branch.  A private helper then shows up
+  as a Lean-only name (no F* twin) and as an UNROWED API.  Use a local `have`
+  inside the proof (indented, not scanned) — the proof of a carrier-cast lemma
+  is 2–4 `have`s: `cast_bytes_read`, `cast_fin_read`, `splice_read`.
+- **Reading a cast: `cast (congrArg Bytes e) f i = f ⟨i.val, by simp [e, i.isLt]⟩`
+  (`subst e; rfl`), NOT `f (cast e.symm i)`.**  The latter fails to elaborate —
+  `e.symm` is `Nat` equality and `cast` expects the Fin equality
+  `congrArg Fin e`.  And `cast (congrArg (fun X => X → γ) h) f x` needs the
+  function-level cast lemma (F* side's `cast_fun_apply` has the same shape).
+- **`List.flatMap f l = (l.map f).flatten`** (not a recursive fold), so
+  `concatMap_ext` is `unfold List.flatMap; rw [List.map_congr_left (fun x _ => h x)]`
+  — an `induction l` does not close it.  `List.mem_flatMap`/`List.mem_map`/
+  `List.mem_filterMap` are the membership facts the F* `memP_*` names mirror.
+- **A statement that reuses a law's two directions is a one-liner:**
+  `many_fwd`/`many_bwd` are `(many_spec p h xs n s r).1` / `.2`, and
+  `tok_spec`/`sat_spec` are `decode_spec Codec.byte x s r` /
+  `decode_spec (Codec.satisfy p) x s r`.  Do not re-prove.
+- **A `many_mem_cons`-shaped membership lemma is `rw [many_unfold]` then
+  `List.mem_cons` / `List.mem_flatMap` / `List.mem_map`, destructing the
+  subtype witness `⟨(x, t), hmem⟩`.**  The `List.mem_map` equality comes back as
+  a `match` over the pair (`(match b with | (xs, r) => (y :: xs, t.trans r)) = (x :: tl, r)`) —
+  `rcases b with ⟨rest, rp⟩` and `simp only at heq` before `rcases heq`.
+- **A file can end inside an unclosed `namespace` block.**  `Codec/Lemmas/Types.lean`
+  has a second `namespace Suffix` (1293) immediately followed by a third (1296)
+  with one `end Suffix` (1310): everything appended after that `end` — the
+  `drop_of_append`, `narrow` and anything new — is inside `namespace Suffix`.
+  Appending `theorem memP_append` there made it `Suffix.memP_append` and the
+  integration's `#check @memP_append` said "Unknown identifier".  Insert a
+  root-level block BEFORE the `namespace Suffix` block (right after the
+  previous `end Suffix`), or close the namespace.
+- **`subst` on a length equality rewrites the goal's `Nat` arithmetic but not
+  the `by omega` proofs inside cast terms already elaborated.**  When a lemma
+  has many `congrArg Bytes (by omega : …)` casts, prefer the existing law's
+  direction (decode_spec/many_spec) instead of proving the cast equality by
+  hand.  `rw [cast_cast]` followed by `congr 1` leaves HEq goals (`≍`) that
+  `simp` does not close — stop and restructure.
+- **An unused hypothesis in a twin triggers `-DwarningAsError`**: name it `_h`
+  (`theorem many_go_step … (_hn : n ≠ 0) : …`); the word is still `many_go_step`.
+- **The integration file binds names by their namespace-qualified spelling:**
+  `#check @lem` for root-level names (Codec.Types/Lemmas.Types/Lemmas.Decode/
+  Lemmas.Encode/Decode declarations are root-level) and `#check @Codec.lem`
+  for the ones appended inside `namespace Codec` (Lemmas.Combinators).
+- **`Codec.Types.lean` is root-namespace** (no `namespace Codec`): a twin
+  `codec_fst`/`codec_snd` there must be root-level.  Putting them inside a
+  `namespace Codec` block fails at the integration's `#check @codec_fst`
+  ("Unknown identifier"), because the checker only compares the last component.
