@@ -2531,3 +2531,34 @@ elaborate `Codec.Test.*`, and a namespace hides a moved name (measured 2026-12-1
   `codec_fst`/`codec_snd` there must be root-level.  Putting them inside a
   `namespace Codec` block fails at the integration's `#check @codec_fst`
   ("Unknown identifier"), because the checker only compares the last component.
+
+## 34. The name-parity scanner must read a qualified declaration's namespace, and the carrier list is confirmed per name (measured 2026-12-30)
+
+- **`def Iso.nil` inside `namespace Codec` is `Codec.Iso.nil`, not `Codec.nil`.**
+  The scanner's namespace pass recorded `ns + '.' + m.group(1).split('.')[-1]`,
+  which dropped the declaration's own qualification (`Iso.`) and invented a
+  phantom `Codec.nil`.  Keep the full name: `ns + '.' + full`.  Six `Iso.*`
+  values (`nil`, `cons`, `inverse`, `unit`, `optionSome`, `betweenIso`) had
+  been parked in the §3.2 carrier list to excuse that phantom.
+- **A Lean dotted path is the same word as the other tree's dotted prefix
+  (capitalisation/namespace convention): try every suffix.**  The reverse gate
+  compared only `word_key(n)` and `word_key(bare)`; `Codec.Iso.nil` -> `Iso.nil`
+  -> `iso_nil` only matches if you try
+  `[word_key('.'.join(parts[i:])) for i in range(len(parts))]`.  With the fix +
+  the qualification fix the Lean-only list went 79 -> 73 with an empty carrier
+  list, and the §3.2 list could be confirmed per name (72 = 70 genuine carrier
+  lemmas + `Bytes` + `byte_seq`).
+- **What is NOT carrier-forced:** the `Rel_*` clauses (twins exist -> graded
+  `CLOSE` rows) and the `Iso.*`/`Codec.*` paper values (their other-tree twins
+  are `iso_*` under the namespace convention).  "Carrier" is a claim about a
+  `cast`/`Fin`/`Nat` length change on `Bytes n = Fin n -> UInt8` — read the
+  definition, not the list.
+- **Non-vacuity of the reverse gate after the fix:** drop the other tree's
+  `iso_nil`, and `Iso.nil` / `nil` / `Codec.Iso.nil` all come back in the
+  reverse list.
+- **`check-names.py --citable`** prints every API declaration with its citation
+  (graded row / §5a row / §3.2 carrier list / C tier / builtin) and exits 1 on
+  an uncited one; 603/603 cited.  Deleting one graded row in a scratch `--root`
+  turns BOTH the Lean and the other-tree declaration of that name `UNCITED`
+  and exits 1 — make `--root` reach the dictionary or the mutation proves
+  nothing.
